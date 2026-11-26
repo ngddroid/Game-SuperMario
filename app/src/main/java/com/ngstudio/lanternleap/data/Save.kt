@@ -1,0 +1,356 @@
+package com.ngstudio.lanternleap.data
+
+import android.content.Context
+import android.content.SharedPreferences
+import android.util.AtomicFile
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import com.ngstudio.lanternleap.game.RunConfig
+import com.ngstudio.lanternleap.game.RunResult
+import com.ngstudio.lanternleap.level.LevelCatalog
+import java.io.DataInputStream
+import java.io.DataOutputStream
+import java.io.File
+import java.time.LocalDate
+import kotlin.math.max
+import kotlin.math.min
+
+/**
+ * All persistent player state. Settings/economy live in SharedPreferences; per-level progress
+ * (cleared, stars, gems for 10,000 levels) lives in a compact binary file written atomically.
+ * Fields are Compose state so the UI updates automatically.
+ */
+object Save {
+    private lateinit var prefs: SharedPreferences
+    private lateinit var progressFile: AtomicFile
+    private const val N = LevelCatalog.TOTAL_LEVELS
+
+    private val cleared = BooleanArray(N + 1)
+    private val stars = ByteArray(N + 1)
+    private val gemMask = ByteArray(N + 1)
+    var progressVersion by mutableIntStateOf(0); private set
+
+    var coins by mutableIntStateOf(0); private set
+    var gems by mutableIntStateOf(0); private set
+    var onboardingDone by mutableStateOf(false)
+    var skin by mutableStateOf("explorer"); private set
+    var pet by mutableStateOf(""); private set
+    var trail by mutableStateOf(""); private set
+    var theme by mutableStateOf("meadow"); private set
+    var owned by mutableStateOf(setOf("skin:explorer", "theme:meadow")); private set
+    var boosters by mutableStateOf(mapOf<String, Int>()); private set
+    var upgrades by mutableStateOf(mapOf<String, Int>()); private set
+    var adUnlocked by mutableStateOf(setOf<Int>()); private set
+
+    // settings
+    var music by mutableStateOf(0.8f)
+    var sfx by mutableStateOf(0.9f)
+    var vibration by mutableStateOf(true)
+    var controlScale by mutableStateOf(1f)
+    var controlOpacity by mutableStateOf(0.55f)
+    var leftHanded by mutableStateOf(false)
+    var oneThumb by mutableStateOf(false)
+    var reduceMotion by mutableStateOf(false)
+    /** Android "Remove animations" accessibility setting: treat it as Reduce Motion in levels. */
+    private fun systemAnimationsOff(): Boolean = try { !android.animation.ValueAnimator.areAnimatorsEnabled() } catch (_: Throwable) { false }
+    var assist by mutableStateOf(false)
+    var showFps by mutableStateOf(false)
+    var ctlPositions by mutableStateOf<FloatArray?>(null)  // custom button centres (fractions of screen): L, R, Jump, Action
+    var debugAutopilot by mutableStateOf(false)   // debug builds only, not persisted
+    var dailyPopupShown = false                     // at most one auto popup per app launch
+
+    // meta
+    var lastDailyDay by mutableStateOf(0L); private set
+    var dailyStreak by mutableIntStateOf(0); private set
+    var lastSpinDay by mutableStateOf(0L); private set
+    var dailyChallengeDay by mutableStateOf(0L); private set
+    var endlessBest by mutableIntStateOf(0); private set
+    var missionDay by mutableStateOf(0L); private set
+    var missions by mutableStateOf(listOf<MissionState>()); private set
+    var achievementsClaimed by mutableStateOf(setOf<String>()); private set
+    var stats by mutableStateOf(mapOf<String, Long>()); private set
+    var lastLevelPlayed by mutableIntStateOf(1)
+
+    class MissionState(val id: String, val progress: Int, val claimed: Boolean)
+
+    fun init(ctx: Context) {
+        prefs = ctx.getSharedPreferences("lantern_save", Context.MODE_PRIVATE)
+        val dir = File(ctx.filesDir, "save").apply { mkdirs() }
+        progressFile = AtomicFile(File(dir, "progress.bin"))
+        Ghosts.init(ctx)
+        loadPrefs(); loadProgress(); refreshMissions()
+    }
+
+    private fun loadPrefs() {
+        val p = prefs
+        coins = p.getInt("coins", 150); gems = p.getInt("gems", 5)
+        onboardingDone = p.getBoolean("onboarding", false)
+        skin = p.getString("skin", "explorer")!!; pet = p.getString("pet", "")!!; trail = p.getString("trail", "")!!; theme = p.getString("theme", "meadow")!!
+        owned = p.getStringSet("owned", setOf("skin:explorer", "theme:meadow"))!!.toSet()
+        boosters = decodeMap(p.getString("boosters", "")!!).mapValues { it.value.toInt() }
+        upgrades = decodeMap(p.getString("upgrades", "")!!).mapValues { it.value.toInt() }
+        adUnlocked = p.getStringSet("adUnlocked", emptySet())!!.mapNotNull { it.toIntOrNull() }.toSet()
+        music = p.getFloat("music", 0.8f); sfx = p.getFloat("sfx", 0.9f); vibration = p.getBoolean("vibration", true)
+        controlScale = p.getFloat("ctlScale", 1f); controlOpacity = p.getFloat("ctlOpacity", 0.55f); leftHanded = p.getBoolean("leftHanded", false)
+        oneThumb = p.getBoolean("oneThumb", false); ctlPositions = p.getString("ctlPos", "")!!.split(',').mapNotNull { it.toFloatOrNull() }.takeIf { it.size == 8 }?.toFloatArray(); reduceMotion = p.getBoolean("reduceMotion", false); assist = p.getBoolean("assist", false); showFps = p.getBoolean("showFps", false)
+        lastDailyDay = p.getLong("lastDaily", 0); dailyStreak = p.getInt("streak", 0); lastSpinDay = p.getLong("lastSpin", 0)
+        dailyChallengeDay = p.getLong("dailyChallenge", 0); endlessBest = p.getInt("endlessBest", 0)
+        missionDay = p.getLong("missionDay", 0)
+        missions = (p.getString("missions", "") ?: "").split(';').filter { it.isNotBlank() }.mapNotNull { s -> val a = s.split(','); if (a.size == 3) MissionState(a[0], a[1].toInt(), a[2] == "1") else null }
+        achievementsClaimed = p.getStringSet("ach", emptySet())!!.toSet()
+        stats = decodeMap(p.getString("stats", "")!!)
+        lastLevelPlayed = p.getInt("lastLevel", 1)
+    }
+
+    fun saveSettings() {
+        prefs.edit().putFloat("music", music).putFloat("sfx", sfx).putBoolean("vibration", vibration).putFloat("ctlScale", controlScale)
+            .putFloat("ctlOpacity", controlOpacity).putBoolean("leftHanded", leftHanded).putBoolean("oneThumb", oneThumb)
+            .putBoolean("reduceMotion", reduceMotion).putBoolean("assist", assist).putBoolean("showFps", showFps)
+            .putString("ctlPos", ctlPositions?.joinToString(",") ?: "").apply()
+    }
+
+    private fun saveMeta() {
+        prefs.edit().putInt("coins", coins).putInt("gems", gems).putBoolean("onboarding", onboardingDone).putString("skin", skin).putString("pet", pet)
+            .putString("trail", trail).putString("theme", theme).putStringSet("owned", owned).putString("boosters", encodeMap(boosters.mapValues { it.value.toLong() }))
+            .putString("upgrades", encodeMap(upgrades.mapValues { it.value.toLong() })).putStringSet("adUnlocked", adUnlocked.map { it.toString() }.toSet())
+            .putLong("lastDaily", lastDailyDay).putInt("streak", dailyStreak).putLong("lastSpin", lastSpinDay).putLong("dailyChallenge", dailyChallengeDay)
+            .putInt("endlessBest", endlessBest).putLong("missionDay", missionDay)
+            .putString("missions", missions.joinToString(";") { "${it.id},${it.progress},${if (it.claimed) 1 else 0}" })
+            .putStringSet("ach", achievementsClaimed).putString("stats", encodeMap(stats)).putInt("lastLevel", lastLevelPlayed).apply()
+    }
+
+    private fun decodeMap(s: String): Map<String, Long> = s.split(';').filter { it.contains('=') }.associate { val (k, v) = it.split('='); k to (v.toLongOrNull() ?: 0L) }
+    private fun encodeMap(m: Map<String, Long>) = m.entries.joinToString(";") { "${it.key}=${it.value}" }
+
+    // ------------------------------------------------------------------ level progress
+    private fun loadProgress() {
+        try {
+            progressFile.openRead().use { raw ->
+                val inp = DataInputStream(raw.buffered())
+                val v = inp.readInt()
+                if (v != 1) return
+                val count = inp.readInt()
+                for (i in 1..min(count, N)) { val b = inp.readByte().toInt(); cleared[i] = b and 0x80 != 0; stars[i] = (b and 0x03).toByte(); gemMask[i] = ((b shr 2) and 0x07).toByte() }
+            }
+        } catch (_: Exception) { }
+        progressVersion++
+    }
+
+    private fun saveProgress() {
+        val out = progressFile.startWrite()
+        try {
+            val d = DataOutputStream(out.buffered())
+            d.writeInt(1); d.writeInt(N)
+            for (i in 1..N) d.writeByte((if (cleared[i]) 0x80 else 0) or (stars[i].toInt() and 3) or ((gemMask[i].toInt() and 7) shl 2))
+            d.flush()
+            progressFile.finishWrite(out)
+        } catch (e: Exception) { progressFile.failWrite(out) }
+    }
+
+    fun isCleared(n: Int) = n in 1..N && cleared[n]
+    fun starsOf(n: Int) = if (n in 1..N) stars[n].toInt() else 0
+    fun gemsOf(n: Int) = if (n in 1..N) gemMask[n].toInt() else 0
+    fun isUnlocked(n: Int) = n == 1 || (n in 2..N && (cleared[n - 1] || cleared[n] || n in adUnlocked))
+    fun clearedCount(): Int { var c = 0; for (i in 1..N) if (cleared[i]) c++; return c }
+    fun totalStars(): Int { var c = 0; for (i in 1..N) c += stars[i]; return c }
+    /** The level the big PLAY button starts. */
+    fun nextLevel(): Int {
+        val last = lastLevelPlayed.coerceIn(1, N)
+        if (!cleared[last] && isUnlocked(last)) return last
+        for (i in 1..N) if (!cleared[i] && isUnlocked(i)) return i
+        return N
+    }
+    fun highestUnlocked(): Int { var h = 1; for (i in 1..N) if (isUnlocked(i)) h = i; return h }
+    fun worldsCleared(): Int { var w = 0; for (k in 1..LevelCatalog.WORLDS) if (cleared[k * LevelCatalog.LEVELS_PER_WORLD]) w = k else break; return w }
+
+    fun unlockByAd(n: Int) { adUnlocked = adUnlocked + n; saveMeta(); progressVersion++ }
+
+    // ------------------------------------------------------------------ economy
+    fun addCoins(v: Int) { coins = max(0, coins + v); if (v > 0) bump("coins", v.toLong()); saveMeta() }
+    fun addGems(v: Int) { gems = max(0, gems + v); saveMeta() }
+    fun spend(cur: Currency, price: Int): Boolean {
+        if (cur == Currency.COINS) { if (coins < price) return false; coins -= price } else { if (gems < price) return false; gems -= price }
+        saveMeta(); return true
+    }
+    fun owns(key: String) = key in owned
+    fun grant(key: String) { owned = owned + key; if (key.startsWith("skin:")) setStat("skins", owned.count { it.startsWith("skin:") }.toLong()); if (key.startsWith("pet:")) setStat("pets", owned.count { it.startsWith("pet:") }.toLong()); saveMeta() }
+    fun equipSkin(id: String) { skin = id; saveMeta() }
+    /** Preview image + display name of the equipped character (Rufi skin or animal). */
+    fun characterPreview(): Int = Animals.list.firstOrNull { "an_" + it.id == skin }?.preview ?: (Catalog.skins.firstOrNull { it.id == skin } ?: Catalog.skins[0]).preview
+    fun characterName(): String = Animals.list.firstOrNull { "an_" + it.id == skin }?.name ?: (Catalog.skins.firstOrNull { it.id == skin } ?: Catalog.skins[0]).name
+    fun equipPet(id: String) { pet = if (pet == id) "" else id; saveMeta() }
+    fun equipTrail(id: String) { trail = if (trail == id) "" else id; saveMeta() }
+    fun equipTheme(id: String) { theme = id; saveMeta() }
+    fun boosterCount(id: String) = boosters[id] ?: 0
+    fun addBooster(id: String, n: Int = 1) { boosters = boosters + (id to boosterCount(id) + n); saveMeta() }
+    fun useBooster(id: String): Boolean { val c = boosterCount(id); if (c <= 0) return false; boosters = boosters + (id to c - 1); saveMeta(); return true }
+    fun upgradeLevel(id: String) = upgrades[id] ?: 0
+    fun setUpgrade(id: String, lvl: Int) { upgrades = upgrades + (id to lvl); saveMeta() }
+    fun completeOnboarding() { onboardingDone = true; saveMeta() }
+
+    // ------------------------------------------------------------------ stats, missions, achievements
+    fun stat(k: String) = stats[k] ?: 0L
+    fun bump(k: String, v: Long) { stats = stats + (k to stat(k) + v); missionProgress(k, v.toInt()) }
+    fun setStat(k: String, v: Long) { stats = stats + (k to max(stat(k), v)) }
+
+    fun today(): Long = LocalDate.now().toEpochDay()
+
+    fun refreshMissions() {
+        val d = today()
+        if (missionDay == d && missions.size == 3) return
+        val r = java.util.Random(d * 7919)
+        val pool = Catalog.missionPool.toMutableList()
+        val pick = (0 until 3).map { pool.removeAt(r.nextInt(pool.size)) }
+        missions = pick.map { MissionState(it.id, 0, false) }
+        missionDay = d; saveMeta()
+    }
+
+    private fun missionProgress(stat: String, v: Int) {
+        if (missions.none { it.id == stat && !it.claimed }) return
+        missions = missions.map { if (it.id == stat && !it.claimed) MissionState(it.id, it.progress + v, false) else it }
+    }
+
+    fun claimMission(id: String): Int {
+        val m = missions.firstOrNull { it.id == id } ?: return 0
+        val def = Catalog.missionPool.first { it.id == id }
+        if (m.claimed || m.progress < def.goal) return 0
+        missions = missions.map { if (it.id == id) MissionState(id, it.progress, true) else it }
+        coins += def.reward; saveMeta(); return def.reward
+    }
+
+    fun achievementProgress(a: Catalog.AchDef): Long = when (a.stat) {
+        "clears" -> clearedCount().toLong(); "stars" -> totalStars().toLong(); "streak" -> dailyStreak.toLong(); "endless" -> endlessBest.toLong()
+        "perfect" -> { var c = 0L; for (i in 1..N) if (stars[i] >= 3) c++; c }
+        else -> stat(a.stat)
+    }
+    fun claimAchievement(a: Catalog.AchDef): Boolean {
+        if (a.id in achievementsClaimed || achievementProgress(a) < a.goal) return false
+        achievementsClaimed = achievementsClaimed + a.id; gems += a.gems; saveMeta(); return true
+    }
+    fun claimableAchievements() = Catalog.achievements.count { it.id !in achievementsClaimed && achievementProgress(it) >= it.goal }
+
+    // ------------------------------------------------------------------ daily reward & spin
+    fun canClaimDaily() = lastDailyDay != today()
+    fun dailyIndex(): Int = if (lastDailyDay == today() - 1) dailyStreak % 7 else 0
+    fun claimDaily(): Pair<Int, Int> {
+        if (!canClaimDaily()) return -1 to 0
+        val idx = dailyIndex()
+        dailyStreak = if (lastDailyDay == today() - 1) dailyStreak + 1 else 1
+        lastDailyDay = today(); setStat("streak", dailyStreak.toLong())
+        val (type, amt) = Catalog.daily[idx]
+        when (type) { 0 -> coins += amt; 1 -> gems += amt; else -> addBooster(Catalog.boosters[amt].id) }
+        saveMeta(); return type to amt
+    }
+    fun canSpin() = lastSpinDay != today()
+    fun spinNow(): Int {
+        val total = Catalog.spin.sumOf { it.weight }
+        var r = java.util.Random().nextInt(total)
+        var idx = 0
+        for ((i, s) in Catalog.spin.withIndex()) { r -= s.weight; if (r < 0) { idx = i; break } }
+        val p = Catalog.spin[idx]
+        when (p.type) { 0 -> coins += p.amount; 1 -> gems += p.amount; else -> addBooster(if (p.amount == 0) "shield" else "magnet") }
+        lastSpinDay = today(); saveMeta(); return idx
+    }
+    fun dailyChallengeAvailable() = dailyChallengeDay != today()
+
+    // ------------------------------------------------------------------ run config & results
+    fun runConfig(level: Int, mode: Int = 0, useBoosters: Set<String> = emptySet(), endlessStage: Int = 0, carryScore: Int = 0, carryHearts: Int = -1, helping: Boolean = false, ghost: FloatArray? = null, trySkin: String? = null): RunConfig {
+        val skin = trySkin ?: this.skin
+        val animal = Animals.list.firstOrNull { "an_" + it.id == skin }
+        val s = Catalog.skins.firstOrNull { it.id == skin } ?: Catalog.skins[0]
+        val p = Catalog.pets.firstOrNull { it.id == pet }
+        val t = Catalog.trails.firstOrNull { it.id == trail }
+        return RunConfig(
+            level = level, mode = mode, fur = animal?.let { "an_" + it.id } ?: s.fur, hat = if (animal != null) null else s.hat, bodyAcc = if (animal != null) null else s.body,
+            scarfColor = if (animal != null) 0x22B5A8 else s.scarf, patch = animal == null && s.patch, eyeGlow = animal == null && s.eyeGlow,
+            trail = t?.kind ?: 0, pet = p?.kind ?: 0,
+            maxHearts = 3 + upgradeLevel("hearts"), magnetRange = when (upgradeLevel("magnet")) { 1 -> 1.1f; 2 -> 1.7f; 3 -> 2.3f; else -> 0f },
+            cometDuration = 8f + upgradeLevel("comet") * 1.5f, startBig = "shield" in useBoosters || helping,
+            boosterMagnet = "magnet" in useBoosters, boosterHeart = "heart" in useBoosters, boosterDouble = "double" in useBoosters,
+            assist = assist, reduceMotion = reduceMotion || systemAnimationsOff(), endlessStage = endlessStage, carryScore = carryScore, carryHearts = carryHearts, ghost = ghost,
+        )
+    }
+
+    class Reward(val coins: Int, val gems: Int, val firstClear: Boolean, val newGems: Int, val newStars: Int, val newTheme: String? = null, val newAnimal: String? = null)
+
+    /** Boss first-clears reveal a secret (legendary) animal friend while any remain undiscovered. */
+    private fun rollSecretAnimal(level: Int): String? {
+        if (!com.ngstudio.lanternleap.level.LevelInfo(level).isBoss) return null
+        val missing = Animals.list.filter { it.secret && !owns("skin:an_" + it.id) }
+        if (missing.isEmpty()) return null
+        val pick = missing[java.util.Random(System.nanoTime() xor level.toLong()).nextInt(missing.size)]
+        owned = owned + ("skin:an_" + pick.id)
+        return pick.id
+    }
+
+    fun ownsTheme(id: String) = id == "meadow" || "theme:$id" in owned
+    fun themesOwned() = com.ngstudio.lanternleap.ui.theme.ThemeBook.specs.count { ownsTheme(it.id) }
+
+    /** Themes are found, not bought: first clears roll a drop (guaranteed on every 10th level and bosses). */
+    private fun rollThemeDrop(level: Int): String? {
+        val missing = com.ngstudio.lanternleap.ui.theme.ThemeBook.specs.filter { !ownsTheme(it.id) }
+        if (missing.isEmpty()) return null
+        val info = com.ngstudio.lanternleap.level.LevelInfo(level)
+        val rnd = java.util.Random(System.nanoTime() xor (level * 7919L))
+        val guaranteed = info.isGate || info.isBoss || themesOwned() <= 1
+        if (!guaranteed && rnd.nextFloat() > 0.14f) return null
+        val pick = missing[rnd.nextInt(missing.size)].id
+        owned = owned + "theme:$pick"
+        bump("themes", 1)
+        return pick
+    }
+
+    /** Apply a finished campaign run. Returns what was awarded. */
+    fun applyResult(r: RunResult, extra: RunExtras): Reward {
+        val n = r.level
+        bump("stomps", extra.stomps.toLong()); bump("twirls", extra.twirls.toLong()); bump("crates", extra.crates.toLong()); bump("checkpoints", extra.checkpoints.toLong())
+        bump("deaths", r.deaths.toLong()); bump("playSec", r.timeUsed.toLong())
+        if (!r.completed || n !in 1..N) { addCoins(r.coins); return Reward(r.coins, 0, false, 0, 0) }
+        val first = !cleared[n]
+        val oldMask = gemMask[n].toInt(); val newMask = oldMask or r.gemsMask
+        val newGems = Integer.bitCount(newMask) - Integer.bitCount(oldMask)
+        val newStars = max(0, r.stars - stars[n])
+        cleared[n] = true; stars[n] = max(stars[n].toInt(), r.stars).toByte(); gemMask[n] = newMask.toByte()
+        saveProgress(); progressVersion++
+        val bonus = 20 + 10 * r.stars + if (first) 30 else 0
+        val coinsWon = r.coins + bonus
+        var gemsWon = newGems
+        val info = com.ngstudio.lanternleap.level.LevelInfo(n)
+        if (first && info.isBoss) { gemsWon += 5; bump("bosses", 1) }
+        if (first) bump("clears", 1)
+        bump("stars", newStars.toLong()); bump("gems", newGems.toLong())
+        coins += coinsWon; gems += gemsWon; bump("coins", coinsWon.toLong())
+        lastLevelPlayed = if (n < N) n + 1 else n
+        val animal = if (first) rollSecretAnimal(n) else null
+        val drop = if (first && animal == null) rollThemeDrop(n) else null
+        saveMeta()
+        return Reward(coinsWon, gemsWon, first, newGems, newStars, drop, animal)
+    }
+
+    fun applyEndless(score: Int, coinsGot: Int, extra: RunExtras) {
+        if (score > endlessBest) endlessBest = score
+        bump("endless", 0); bump("stomps", extra.stomps.toLong()); bump("twirls", extra.twirls.toLong())
+        missionProgress("endless", 1)
+        addCoins(coinsGot)
+    }
+
+    fun applyDaily(completed: Boolean, coinsGot: Int, extra: RunExtras): Int {
+        addCoins(coinsGot); bump("stomps", extra.stomps.toLong())
+        if (completed && dailyChallengeAvailable()) { dailyChallengeDay = today(); gems += 3; coins += 300; bump("dailies", 1); saveMeta(); return 3 }
+        return 0
+    }
+
+    fun resetProgress() {
+        java.util.Arrays.fill(cleared, false); java.util.Arrays.fill(stars, 0); java.util.Arrays.fill(gemMask, 0)
+        saveProgress(); adUnlocked = emptySet(); lastLevelPlayed = 1; stats = emptyMap(); achievementsClaimed = emptySet()
+        saveMeta(); progressVersion++
+    }
+
+    /** Debug only. */
+    fun debugUnlockAll() { for (i in 1..N) if (!cleared[i]) { adUnlocked = adUnlocked + i; if (adUnlocked.size > 2000) break }; saveMeta(); progressVersion++ }
+    fun debugClearTo(n: Int) { for (i in 1..min(n, N)) { cleared[i] = true; if (stars[i] < 1) stars[i] = 1 }; saveProgress(); lastLevelPlayed = min(n + 1, N); saveMeta(); progressVersion++ }
+}
+
+class RunExtras(val stomps: Int, val twirls: Int, val crates: Int, val checkpoints: Int)

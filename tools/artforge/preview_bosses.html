@@ -1,0 +1,11 @@
+<!doctype html><html><body><pre id="out"></pre>
+<script src="lib.js"></script><script src="bosses.js"></script>
+<script>
+try {
+  const keys = ['meadow','forest','caves','desert','frost','lagoon','candy','volcano','grove','clockwork'];
+  const c = document.createElement('canvas'); c.width = 1600; c.height = 600; const ctx = c.getContext('2d');
+  ctx.fillStyle = lin(ctx, 0, 0, 0, 600, [[0, '#9FD8FF'], [1, '#E8F6FF']]); ctx.fillRect(0, 0, 1600, 600);
+  keys.forEach((k, i) => { const [a, b] = bossSprites(k); const x = (i % 5) * 320, y = Math.floor(i / 5) * 300; ctx.drawImage(i % 2 ? b.canvas : a.canvas, x, y); });
+  document.getElementById('out').textContent = JSON.stringify({ images: { bosses: c.toDataURL('image/png') } });
+} catch (e) { document.getElementById('out').textContent = JSON.stringify({ error: String(e.stack || e), images: {} }); }
+</script></body></html>

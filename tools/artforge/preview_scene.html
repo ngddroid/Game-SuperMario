@@ -1,0 +1,62 @@
+<!doctype html><html><body><pre id="out"></pre>
+<script src="lib.js"></script><script src="hero.js"></script><script src="rig.js"></script><script src="enemies.js"></script><script src="items.js"></script><script src="tiles.js"></script>
+<script>
+try {
+  const q = new URLSearchParams(location.search); const keys = (q.get('realms') || 'meadow').split(',');
+  const MAP = [
+    '..............................',
+    '..............................',
+    '..............................',
+    '...........====.......C.B.....',
+    '..............................',
+    '.........................####.',
+    '...................SSS...####.',
+    '.....###......##...SSS...####.',
+    '#########...######.......#####',
+    '#########...######...#########',
+    '#########...######...#########',
+  ];
+  const H = MAP.length, Wt = MAP[0].length, ts = 64; const images = {};
+  const S0 = {}; for (const f of ['amber']) heroSet(f).forEach(s => S0[s.name] = s); heroShared().forEach(s => S0[s.name] = s);
+  const items = {}; allItems().forEach(s => items[s.name] = s); allEnemies().forEach(s => items[s.name] = s); sharedTiles().forEach(s => items[s.name] = s);
+  const SKY = { meadow: ['#6EC6FF', '#DDF4FF'], forest: ['#7FD0B8', '#E8F7DA'], caves: ['#241A44', '#5B3F8A'], desert: ['#F7A55A', '#FFE7B0'], frost: ['#9AD0FF', '#F0FAFF'], lagoon: ['#2EB8D0', '#C8F6F0'], candy: ['#FF9ED8', '#FFF0FA'], volcano: ['#4A1418', '#E0542A'], grove: ['#141A3A', '#3A3F7A'], clockwork: ['#3E64A0', '#BCD2F2'] };
+  for (const key of keys) {
+    const S = {}; realmSprites(key).forEach(s => S[s.name] = s);
+    const c = document.createElement('canvas'); c.width = Wt * ts; c.height = H * ts; const ctx = c.getContext('2d');
+    const sk = SKY[key]; ctx.fillStyle = lin(ctx, 0, 0, 0, c.height, [[0, sk[0]], [1, sk[1]]]); ctx.fillRect(0, 0, c.width, c.height);
+    const draw = (s, x, y, w, h, alpha = 1) => { ctx.globalAlpha = alpha; ctx.drawImage(s.canvas, x, y, w, h); ctx.globalAlpha = 1; };
+    // far features + clouds
+    ctx.save(); ctx.globalAlpha = 0.35; ctx.filter = 'brightness(1.0)'; draw(S[key + '_bgf0'], 60, 130, 300, 300); draw(S[key + '_bgf1'], 980, 110, 330, 330); ctx.restore();
+    draw(S[key + '_cloud0'], 200, 40, 220, 100, 0.9); draw(S[key + '_cloud1'], 900, 20, 260, 120, 0.85);
+    const solid = (x, y) => x < 0 || x >= Wt ? true : (y < 0 || y >= H) ? false : MAP[y][x] === '#';
+    // decor behind
+    draw(S[key + '_tree0'], 2 * ts - 64, 8 * ts - 160, 128, 160); draw(S[key + '_bush0'], 13 * ts, 7 * ts - 55 + 10, 90, 55); draw(S[key + '_special0'], 26 * ts, 5 * ts - 75, 70, 75);
+    for (let y = 0; y < H; y++) for (let x = 0; x < Wt; x++) {
+      const ch = MAP[y][x];
+      if (ch === '#') {
+        const m = (solid(x, y - 1) ? 0 : 1) | (solid(x + 1, y) ? 0 : 2) | (solid(x, y + 1) ? 0 : 4) | (solid(x - 1, y) ? 0 : 8);
+        draw(S[`${key}_t${m}`], x * ts, y * ts, ts, ts);
+      } else if (ch === '=') {
+        const l = MAP[y][x - 1] !== '=', r = MAP[y][x + 1] !== '='; draw(S[`${key}_one_${l ? 'l' : r ? 'r' : 'm'}`], x * ts, y * ts - 3, ts, ts * 56 / 128);
+      } else if (ch === 'S') draw(S[`${key}_stone`], x * ts, y * ts, ts, ts);
+      else if (ch === 'B') draw(S[`${key}_brick`], x * ts, y * ts, ts, ts);
+      else if (ch === 'C') draw(items.crate, x * ts, y * ts, ts, ts);
+    }
+    // lips on top-open ground tiles
+    for (let y = 0; y < H; y++) for (let x = 0; x < Wt; x++) if (MAP[y][x] === '#' && !solid(x, y - 1)) {
+      const lo = !solid(x - 1, y) || solid(x - 1, y - 1), ro = !solid(x + 1, y) || solid(x + 1, y - 1);
+      const l = !solid(x - 1, y), r = !solid(x + 1, y);
+      const v = l && r ? 'single' : l ? 'left' : r ? 'right' : 'mid';
+      draw(S[`${key}_lip_${v}`], x * ts - 4, y * ts - 11, ts * 144 / 128, ts * 64 / 128);
+    }
+    draw(S[key + '_grass0'], 6 * ts, 8 * ts - 24, 36, 26); draw(S[key + '_flower1'], 16 * ts, 8 * ts - 34, 32, 36); draw(S[key + '_rock0'], 23 * ts, 9 * ts - 34, 56, 36);
+    // items & characters
+    for (const [x, y] of [[11, 2], [12, 2], [13, 2], [14, 2]]) draw(items.coin, x * ts + 16, y * ts + 16, 32, 32);
+    draw(items.en_bumbleen_a, 15 * ts, 8 * ts - 42, 52, 44); draw(items.gem, 24 * ts, 2 * ts, 48, 48);
+    ctx.save(); ctx.translate(5 * ts, 7 * ts); ctx.scale(0.5, 0.5); drawRufi(ctx, S0, 'amber', { legA: 0.6, legB: -0.5, armA: -0.8, armB: 0.7, lean: -0.08, bob: 2 }); ctx.restore();
+    draw(S[key + '_fg0'], 18 * ts, H * ts - 90, 150, 100);
+    images['scene_' + key] = c.toDataURL('image/png');
+  }
+  document.getElementById('out').textContent = JSON.stringify({ images });
+} catch (e) { document.getElementById('out').textContent = JSON.stringify({ error: String(e.stack || e), images: {} }); }
+</script></body></html>

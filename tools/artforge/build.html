@@ -1,0 +1,69 @@
+<!doctype html><html><body><pre id="out"></pre>
+<script src="lib.js"></script><script src="hero.js"></script><script src="rig.js"></script><script src="enemies.js"></script><script src="items.js"></script><script src="tiles.js"></script><script src="bosses.js"></script><script src="ui.js"></script><script src="animals.js"></script>
+<script>
+// Packs sprites into power-of-two atlases with 2px padding (edge-extruded for tiles). Output: PNG data + region list.
+function pack(name, sprites, maxW = 2048) {
+  const PAD = 2;
+  const list = sprites.slice().sort((a, b) => b.h - a.h || b.w - a.w);
+  const pages = []; let page = null;
+  const newPage = () => { page = { shelves: [], y: 0, items: [] }; pages.push(page); };
+  newPage();
+  for (const s of list) {
+    const w = s.w + PAD * 2, h = s.h + PAD * 2;
+    let placed = false;
+    for (const sh of page.shelves) if (sh.h >= h && sh.x + w <= maxW && sh.h <= h * 1.35) { page.items.push([s, sh.x, sh.y]); sh.x += w; placed = true; break; }
+    if (!placed) {
+      if (page.y + h > maxW) newPage();
+      const sh = { x: 0, y: page.y, h }; page.shelves.push(sh); page.y += h;
+      page.items.push([s, sh.x, sh.y]); sh.x += w;
+    }
+  }
+  const out = [];
+  pages.forEach((pg, pi) => {
+    let H = 256; while (H < pg.y) H *= 2;
+    const c = document.createElement('canvas'); c.width = maxW; c.height = H; const ctx = c.getContext('2d');
+    const lines = [];
+    for (const [s, x, y] of pg.items) {
+      const dx = x + PAD, dy = y + PAD;
+      if (s.extrude) {
+        // copy edges outward so filtering never samples transparent texels between tiles
+        ctx.drawImage(s.canvas, 0, 0, s.w, 1, dx, dy - PAD, s.w, PAD);
+        ctx.drawImage(s.canvas, 0, s.h - 1, s.w, 1, dx, dy + s.h, s.w, PAD);
+        ctx.drawImage(s.canvas, 0, 0, 1, s.h, dx - PAD, dy, PAD, s.h);
+        ctx.drawImage(s.canvas, s.w - 1, 0, 1, s.h, dx + s.w, dy, PAD, s.h);
+        for (const [sx, sy, tx, ty] of [[0, 0, -PAD, -PAD], [s.w - 1, 0, s.w, -PAD], [0, s.h - 1, -PAD, s.h], [s.w - 1, s.h - 1, s.w, s.h]]) ctx.drawImage(s.canvas, sx, sy, 1, 1, dx + tx, dy + ty, PAD, PAD);
+      }
+      ctx.drawImage(s.canvas, dx, dy);
+      lines.push(`${s.name} ${dx} ${dy} ${s.w} ${s.h} ${Math.round(s.px)} ${Math.round(s.py)}`);
+    }
+    const nm = pages.length > 1 ? `${name}${pi}` : name;
+    out.push({ name: nm, png: c.toDataURL('image/png'), regions: lines.join('\n'), w: maxW, h: H });
+  });
+  return out;
+}
+try {
+  const target = new URLSearchParams(location.search).get('target');
+  const res = { images: {}, atlases: [] };
+  if (target === 'main') {
+    let sp = [];
+    for (const f of Object.keys(FURS)) sp.push(...heroSet(f));
+    sp.push(...heroShared(), ...allEnemies(), ...allItems(), ...sharedTiles());
+    const names = new Set(); sp = sp.filter(s => names.has(s.name) ? false : (names.add(s.name), true));
+    res.atlases = pack('main', sp);
+  } else if (target.startsWith('realm:')) {
+    const key = target.slice(6);
+    res.atlases = pack('realm_' + key, realmSprites(key));
+  } else if (target === 'animals') {
+    // playable animals (6 rig parts each) + the shared hero sprites (eyes, mouths, scarf knot, hats) they are drawn with
+    let sp = [...animalSprites(), ...heroShared()];
+    const names = new Set(); sp = sp.filter(s => names.has(s.name) ? false : (names.add(s.name), true));
+    res.atlases = pack('animals', sp);
+    res.catalog = ANIMALS.map(a => `${a.id}|${a.name}|${a.rarity}`).join('\n') + '\n';
+  } else if (target === 'animal_previews') {
+    for (const s of animalPreviews()) res.images[s.name] = s.canvas.toDataURL('image/png');
+  } else if (target === 'ui') {
+    for (const s of [...uiIcons(), ...storePreviews(), ...appIcons(), ...hintIcons()]) res.images[s.name] = s.canvas.toDataURL('image/png');
+  }
+  document.getElementById('out').textContent = JSON.stringify(res);
+} catch (e) { document.getElementById('out').textContent = JSON.stringify({ error: String(e.stack || e), images: {} }); }
+</script></body></html>

@@ -1,0 +1,26 @@
+<!doctype html><html><body><pre id="out"></pre>
+<script src="lib.js"></script><script src="hero.js"></script><script src="rig.js"></script>
+<script>
+try {
+  const S = {};
+  for (const f of ['amber', 'snow', 'golden', 'shadow']) heroSet(f).forEach(s => S[s.name] = s);
+  heroShared().forEach(s => S[s.name] = s);
+  const W = 1400, H = 760; const c = document.createElement('canvas'); c.width = W; c.height = H; const ctx = c.getContext('2d');
+  ctx.fillStyle = lin(ctx, 0, 0, 0, H, [[0, '#8FD3FF'], [1, '#E6F7FF']]); ctx.fillRect(0, 0, W, H);
+  ctx.fillStyle = '#6CCB3C'; ctx.fillRect(0, 330, W, 30); ctx.fillRect(0, 700, W, 60);
+  const poses = [
+    ['idle', {}], ['run1', { legA: 0.7, legB: -0.6, armA: -0.8, armB: 0.7, lean: -0.08, bob: 3, tail: 0.15 }],
+    ['run2', { legA: -0.6, legB: 0.7, armA: 0.7, armB: -0.8, lean: -0.08, bob: -1, tail: -0.05 }],
+    ['jump', { legA: 0.5, legB: -0.2, armA: -2.4, armB: -2.0, lean: 0.05, tail: 0.5, eye: 'focus', mouth: 'open', earA: 0.3, earB: 0.3 }],
+    ['fall', { legA: -0.3, legB: 0.3, armA: 1.6, armB: 1.9, tail: -0.4, eye: 'wide', mouth: 'o', earA: -0.4, earB: -0.4 }],
+    ['hurt', { armA: 1.2, armB: 1.0, eye: 'hurt', mouth: 'grit', headTilt: 0.2 }],
+    ['happy', { armA: -2.6, armB: -2.6, eye: 'happy', mouth: 'open', bob: 4 }],
+  ];
+  const sc = 1.6;
+  poses.forEach(([n, p], i) => { ctx.save(); ctx.translate(100 + i * 190, 330); ctx.scale(sc, sc); drawRufi(ctx, S, 'amber', p); ctx.restore(); });
+  const skins = [['amber', 'goggles', 'satchel'], ['amber', 'hat_ninja'], ['amber', 'hat_astro', 'suit_astro'], ['amber', 'hat_pirate', null, true], ['amber', 'hat_knight', 'armor_body'], ['snow', 'hat_robo'], ['snow', 'hat_beanie'], ['amber', 'hat_wizard'], ['amber', 'hat_samurai'], ['golden', 'hat_crown'], ['shadow', 'hat_hero']];
+  skins.forEach(([f, hat, body, patch], i) => { ctx.save(); ctx.translate(70 + i * 125, 700); ctx.scale(1.15, 1.15); drawRufi(ctx, S, f, { eye: f === 'shadow' ? 'glow' : 'open' }, { hat, body, patch }); ctx.restore(); });
+  // parts sheet at 1x on the right? (skip)
+  document.getElementById('out').textContent = JSON.stringify({ images: { hero_preview: c.toDataURL('image/png') } });
+} catch (e) { document.getElementById('out').textContent = JSON.stringify({ error: String(e.stack || e), images: {} }); }
+</script></body></html>

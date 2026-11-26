@@ -1,0 +1,68 @@
+fox|Fox|common
+cat|Tabby Cat|common
+bear|Brown Bear|common
+rabbit|Bunny|common
+penguin|Penguin|common
+duck|Duck|common
+frog|Frog|common
+cow|Cow|common
+pig|Piglet|common
+corgi|Corgi|common
+beagle|Beagle|common
+black_cat|Black Cat|common
+raccoon|Raccoon|common
+otter|Otter|common
+beaver|Beaver|common
+squirrel|Squirrel|common
+chipmunk|Chipmunk|common
+hamster|Hamster|common
+mouse|Mouse|common
+hedgehog|Hedgehog|common
+skunk|Skunk|common
+badger|Badger|common
+deer|Deer|common
+sheep|Sheep|common
+goat|Goat|common
+pony|Pony|common
+monkey|Monkey|common
+turtle|Turtle|common
+chick|Chick|common
+seal|Seal|common
+wolf|Wolf|rare
+husky|Husky|rare
+shiba|Shiba Inu|rare
+dalmatian|Dalmatian|rare
+siamese|Siamese Cat|rare
+cheetah|Cheetah|rare
+leopard|Leopard|rare
+polar_bear|Polar Bear|rare
+lop_bunny|Lop Bunny|rare
+zebra|Zebra|rare
+giraffe|Giraffe|rare
+hippo|Hippo|rare
+rhino|Rhino|rare
+kangaroo|Kangaroo|rare
+crocodile|Crocodile|rare
+owl|Owl|rare
+parrot|Parrot|rare
+bat|Bat|rare
+lemur|Lemur|rare
+panda|Panda|epic
+lion|Lion|epic
+elephant|Elephant|epic
+arctic_fox|Arctic Fox|epic
+tiger|Tiger|epic
+koala|Koala|epic
+moose|Moose|epic
+gorilla|Gorilla|epic
+sloth|Sloth|epic
+chameleon|Chameleon|epic
+toucan|Toucan|epic
+flamingo|Flamingo|epic
+triceratops|Triceratops|epic
+unicorn|Unicorn|legendary
+dragon|Baby Dragon|legendary
+white_tiger|White Tiger|legendary
+snow_leopard|Snow Leopard|legendary
+axolotl|Axolotl|legendary
+trex|T-Rex|legendary

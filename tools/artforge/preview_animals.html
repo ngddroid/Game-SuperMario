@@ -1,0 +1,85 @@
+<!doctype html><html><body><pre id="out"></pre>
+<script src="lib.js"></script><script src="hero.js"></script><script src="rig.js"></script><script src="animals.js"></script>
+<script>
+// Contact sheets for the animal characters.  ?mode=grid|poses|small|parts &ids=a,b,c &cols=N &scale=S &name=out
+try {
+  const q = new URLSearchParams(location.search);
+  const mode = q.get('mode') || 'grid';
+  const ids = (q.get('ids') || '').split(',').filter(Boolean);
+  const list = ids.length ? ids : ANIMALS.map(a => a.id);
+  const S = {}; heroShared().forEach(s => S[s.name] = s); heroSet('amber').forEach(s => S[s.name] = s);
+  for (const id of list) animalParts(id).forEach(s => S[s.name] = s);
+  const nameOf = id => (ANIMALS.find(a => a.id === id) || { name: id }).name;
+  const rar = { common: '#6B7A8F', rare: '#2F7DD8', epic: '#8A4CE0', legendary: '#E0A020' };
+  const images = {};
+  const bg = (ctx, W, H, ground) => {
+    ctx.fillStyle = lin(ctx, 0, 0, 0, H, [[0, '#8FD3FF'], [1, '#E6F7FF']]); ctx.fillRect(0, 0, W, H);
+  };
+  if (mode === 'grid' || mode === 'small') {
+    const sc = parseFloat(q.get('scale') || (mode === 'small' ? '0.47' : '1'));
+    const cols = parseInt(q.get('cols') || (mode === 'small' ? '17' : '10'));
+    const cw = Math.round(170 * sc + 20), ch = Math.round(205 * sc + (mode === 'small' ? 14 : 26));
+    const rows = Math.ceil(list.length / cols);
+    const W = cols * cw, H = rows * ch;
+    const c = document.createElement('canvas'); c.width = W; c.height = H; const ctx = c.getContext('2d'); bg(ctx, W, H);
+    list.forEach((id, i) => {
+      const x = (i % cols) * cw + cw / 2 + 6 * sc, y = Math.floor(i / cols) * ch + 190 * sc + 4;
+      ctx.fillStyle = 'rgba(70,160,60,0.45)'; ctx.fillRect(x - cw / 2 + 2, y, cw - 4, 4);
+      ctx.save(); ctx.translate(x, y); ctx.scale(sc, sc); drawAnimal(ctx, S, id, { eye: 'open', mouth: 'smile', armA: -0.3 }); ctx.restore();
+      if (mode !== 'small' || sc > 0.6) {
+        const a = ANIMALS.find(a => a.id === id) || {};
+        ctx.font = `bold ${Math.round(12 + 2 * sc)}px sans-serif`; ctx.textAlign = 'center'; ctx.fillStyle = rar[a.rarity] || '#333';
+        ctx.fillText(`${nameOf(id)}`, x - 6 * sc, y + 20);
+      }
+    });
+    images[q.get('name') || 'animals_' + mode] = c.toDataURL('image/png');
+  } else if (mode === 'poses') {
+    const poses = [
+      ['idle', {}], ['run1', { legA: 0.7, legB: -0.6, armA: -0.8, armB: 0.7, lean: -0.08, bob: 3, tail: 0.15, earA: -0.15, earB: -0.15 }],
+      ['run2', { legA: -0.6, legB: 0.7, armA: 0.7, armB: -0.8, lean: -0.08, bob: -1, tail: -0.05 }],
+      ['jump', { legA: 0.5, legB: -0.2, armA: -2.4, armB: -2.0, lean: 0.05, tail: 0.5, eye: 'focus', mouth: 'open', earA: 0.3, earB: 0.3 }],
+      ['fall', { legA: -0.3, legB: 0.3, armA: 1.6, armB: 1.9, tail: -0.4, eye: 'wide', mouth: 'o', earA: -0.4, earB: -0.4 }],
+      ['hurt', { armA: 1.2, armB: 1.0, eye: 'hurt', mouth: 'grit', headTilt: 0.2 }],
+      ['happy', { armA: -2.6, armB: -2.6, eye: 'happy', mouth: 'open', bob: 4 }],
+    ];
+    const sc = parseFloat(q.get('scale') || '0.9');
+    const cw = Math.round(175 * sc), ch = Math.round(215 * sc);
+    const W = poses.length * cw + 110, H = list.length * ch;
+    const c = document.createElement('canvas'); c.width = W; c.height = H; const ctx = c.getContext('2d'); bg(ctx, W, H);
+    list.forEach((id, r) => {
+      ctx.font = 'bold 14px sans-serif'; ctx.fillStyle = '#223'; ctx.textAlign = 'left'; ctx.fillText(nameOf(id), 6, r * ch + ch / 2);
+      poses.forEach(([n, p], i) => { ctx.save(); ctx.translate(110 + i * cw + cw / 2, r * ch + ch - 8); ctx.scale(sc, sc); drawAnimal(ctx, S, id, p); ctx.restore(); });
+    });
+    images[q.get('name') || 'animals_poses'] = c.toDataURL('image/png');
+  } else if (mode === 'parts') {
+    // each part at 1x with its pivot, plus the head with the shared eye/mouth overlay
+    const sc = parseFloat(q.get('scale') || '1');
+    const cw = Math.round(1000 * sc), ch = Math.round(190 * sc);
+    const c = document.createElement('canvas'); c.width = cw; c.height = list.length * ch; const ctx = c.getContext('2d'); ctx.fillStyle = '#F4F0E8'; ctx.fillRect(0, 0, c.width, c.height);
+    list.forEach((id, r) => {
+      const parts = animalParts(id);
+      ctx.save(); ctx.translate(0, r * ch); ctx.scale(sc, sc);
+      ctx.font = 'bold 13px sans-serif'; ctx.fillStyle = '#223'; ctx.fillText(nameOf(id), 6, 16);
+      let x = 90;
+      for (const s of parts) {
+        ctx.save(); ctx.translate(x + s.px, 170 - (s.h - s.py) - 6);
+        ctx.strokeStyle = 'rgba(0,0,0,0.15)'; ctx.strokeRect(-s.px, -s.py, s.w, s.h);
+        ctx.drawImage(s.canvas, -s.px, -s.py);
+        if (s.name.endsWith('_head')) { placeSprite(ctx, S['rufi_eye_open'], -7, 34, 0, 0.9, 1); placeSprite(ctx, S['rufi_eye_open'], 22, 34, 0); placeSprite(ctx, S['rufi_mouth_smile'], 15, 15, 0); }
+        ctx.fillStyle = '#ff0040'; ctx.fillRect(-2, -2, 4, 4);
+        ctx.restore();
+        x += s.w + 24;
+      }
+      ctx.restore();
+    });
+    images[q.get('name') || 'animals_parts'] = c.toDataURL('image/png');
+  } else if (mode === 'portraits') {
+    const sh = {}; heroShared().forEach(s => sh[s.name] = s);
+    const cols = parseInt(q.get('cols') || '10');
+    const c = document.createElement('canvas'); c.width = cols * 224; c.height = Math.ceil(list.length / cols) * 244; const ctx = c.getContext('2d'); ctx.fillStyle = '#3A3550'; ctx.fillRect(0, 0, c.width, c.height);
+    list.forEach((id, i) => { const p = animalPortrait(S, id, 'p'); const x = (i % cols) * 224 + 2, y = Math.floor(i / cols) * 244 + 2; ctx.fillStyle = '#4A4566'; ctx.fillRect(x, y, 220, 240); ctx.drawImage(p.canvas, x, y); });
+    images[q.get('name') || 'animals_portraits'] = c.toDataURL('image/png');
+  }
+  document.getElementById('out').textContent = JSON.stringify({ images });
+} catch (e) { document.getElementById('out').textContent = JSON.stringify({ error: String(e.stack || e), images: {} }); }
+</script></body></html>

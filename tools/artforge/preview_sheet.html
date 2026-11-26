@@ -1,0 +1,19 @@
+<!doctype html><html><body><pre id="out"></pre>
+<script src="lib.js"></script><script src="hero.js"></script><script src="enemies.js"></script><script src="items.js"></script>
+<script src="tiles.js" onerror="void 0"></script>
+<script>
+try {
+  const q = new URLSearchParams(location.search); const set = q.get('set') || 'items'; const bg = q.get('bg') || '#9FD8FF';
+  let list = [];
+  if (set === 'enemies') list = allEnemies();
+  else if (set === 'items') list = allItems();
+  else if (set.startsWith('realm:')) list = realmSprites(set.slice(6));
+  const W = +(q.get('w') || 1600); const pad = 10; let x = pad, y = pad, rowH = 0; const pos = [];
+  for (const s of list) { const sw = Math.min(s.w, 400), sh = s.h * sw / s.w; if (x + sw + pad > W) { x = pad; y += rowH + 22; rowH = 0; } pos.push([s, x, y, sw, sh]); x += sw + pad; rowH = Math.max(rowH, sh); }
+  const H = y + rowH + 30; const c = document.createElement('canvas'); c.width = W; c.height = H; const ctx = c.getContext('2d');
+  ctx.fillStyle = lin(ctx, 0, 0, 0, H, [[0, bg], [1, mix(bg, '#ffffff', 0.5)]]); ctx.fillRect(0, 0, W, H);
+  ctx.font = '11px sans-serif'; ctx.fillStyle = '#123';
+  for (const [s, px, py, sw, sh] of pos) { ctx.drawImage(s.canvas, px, py, sw, sh); ctx.fillText(s.name.slice(0, 22), px, py + sh + 12); }
+  document.getElementById('out').textContent = JSON.stringify({ images: { ['sheet_' + set.replace(':', '_')]: c.toDataURL('image/png') } });
+} catch (e) { document.getElementById('out').textContent = JSON.stringify({ error: String(e.stack || e), images: {} }); }
+</script></body></html>

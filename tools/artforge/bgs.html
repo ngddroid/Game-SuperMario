@@ -1,0 +1,96 @@
+<!doctype html><html><body><pre id="out"></pre>
+<script src="lib.js"></script><script src="hero.js"></script><script src="enemies.js"></script><script src="items.js"></script><script src="tiles.js"></script>
+<script>
+// In-level painted parallax panoramas (2048x512, transparent sky, horizontally seamless).
+// Layers: hazy mountains -> realm landmarks -> far hills -> tree line -> mid hills. The game draws
+// the sky gradient, sun, stars and clouds behind it and one fast procedural hill strip in front.
+const PAL = {
+  meadow: ['#5FB8F5','#D6F1FF','#A9D4EC','#7CC26A','#4E9E48','#FFF4C8', false, 'soft'],
+  forest: ['#6FC6B0','#E6F6D6','#9BCAB0','#4C9A62','#2E6E46','#FFF0C0', false, 'soft'],
+  caves: ['#1E1640','#4E3A86','#3A2E6A','#2E2456','#231B44','#9CF5FF', true, 'spiky'],
+  desert: ['#F29A4E','#FFE4AA','#F0C08A','#E2A266','#C9844A','#FFF6D0', false, 'mesa'],
+  frost: ['#8CC8FF','#EEF8FF','#C6E0F6','#A2C8EA','#7EA8D4','#FFFFFF', false, 'peaks'],
+  lagoon: ['#26B2CC','#C0F4EE','#8CDCD6','#46B28E','#2E8A6E','#FFF6C8', false, 'soft'],
+  candy: ['#F2A8CF','#FFF0F8','#F8CCE4','#EAA8CC','#D888B8','#FFFFFF', false, 'round'],
+  volcano: ['#3A0E14','#D44A24','#7A2A26','#4A1E22','#2E1418','#FFB050', true, 'peaks'],
+  grove: ['#10163A','#343A78','#2A3062','#1E3048','#15243A','#E8F0FF', true, 'round'],
+  clockwork: ['#3A60A0','#B8D0F2','#8EA6CC','#6A80A6','#4E6086','#FFF0C0', false, 'soft'],
+};
+const W = 2048, H = 512, TAU = Math.PI * 2;
+// periodic profile: integer harmonics over W so x=0 and x=W meet exactly
+function profile(style, base, amp, h1, h2, seed) {
+  return x => {
+    const t = x / W * TAU;
+    let n = Math.sin(t * h1 + seed) + 0.45 * Math.sin(t * h2 + seed * 2.3) + 0.18 * Math.sin(t * (h2 * 2 + 1) + seed * 3.7);
+    if (style === 'peaks' || style === 'spiky') { const p = 1 - Math.abs(Math.sin(t * (h1 + 2) * 0.5 + seed)); n = n * 0.55 + (p * p * 2.2 - 0.8) * (style === 'spiky' ? 1.25 : 1); }
+    if (style === 'mesa') n = Math.max(-0.6, Math.min(0.7, n * 1.6));
+    if (style === 'round') n = Math.sign(n) * Math.pow(Math.abs(n), 0.75);
+    return base - n * amp;
+  };
+}
+function ridge(ctx, f, step = 4) { ctx.beginPath(); ctx.moveTo(-8, H + 4); for (let x = -8; x <= W + 8; x += step) ctx.lineTo(x, f(x)); ctx.lineTo(W + 8, H + 4); ctx.closePath(); }
+function stroke(ctx, f, color, lw, dy = 0) { ctx.strokeStyle = color; ctx.lineWidth = lw; ctx.lineJoin = 'round'; ctx.beginPath(); for (let x = -8; x <= W + 8; x += 4) { const y = f(x) + dy; x > -8 ? ctx.lineTo(x, y) : ctx.moveTo(x, y); } ctx.stroke(); }
+function silhouette(s, color) {
+  const c = document.createElement('canvas'); c.width = s.w; c.height = s.h; const x = c.getContext('2d');
+  x.drawImage(s.canvas, 0, 0); x.globalCompositeOperation = 'source-in'; x.fillStyle = color; x.fillRect(0, 0, s.w, s.h); return c;
+}
+// draw an image at x and its wrapped copies so the panorama tiles seamlessly
+function putWrap(ctx, img, x, y, w, h, alpha = 1, flip = false) {
+  ctx.save(); ctx.globalAlpha = alpha;
+  for (const ox of [-W, 0, W]) { if (x + ox + w < 0 || x + ox - w > W) continue; ctx.save(); ctx.translate(x + ox, y); if (flip) ctx.scale(-1, 1); ctx.drawImage(img, -w / 2, -h, w, h); ctx.restore(); }
+  ctx.restore();
+}
+// paint a layer: fill a ridge with a vertical gradient, add soft texture and a base haze band
+function layer(ctx, f, top, bottom, haze, hazeA, texCols, seed, yMin) {
+  ctx.save(); ridge(ctx, f); ctx.fillStyle = lin(ctx, 0, yMin, 0, H, [[0, top], [1, bottom]]); ctx.fill();
+  ridge(ctx, f); ctx.clip();
+  if (texCols) speckleWrap(ctx, W, H, 260, texCols, 6, 26, seed, 0.16);
+  ctx.fillStyle = lin(ctx, 0, yMin, 0, H, [[0, 'rgba(0,0,0,0)'], [0.55, rgba(haze, 0)], [1, rgba(haze, hazeA)]]); ctx.fillRect(0, 0, W, H);
+  ctx.restore();
+}
+function bg(key) {
+  const [top, bot, far, mid, near, sun, night, style] = PAL[key];
+  const S = {}; realmSprites(key).forEach(s => S[s.name] = s);
+  const c = document.createElement('canvas'); c.width = W; c.height = H; const ctx = c.getContext('2d');
+  const r = R(key.length * 7 + 3);
+  // 1. hazy mountains
+  const mCol = mix(far, bot, 0.55);
+  const fm = profile(style === 'soft' || style === 'round' ? 'round' : style, H * 0.36, 62, 3, 7, 0.7);
+  layer(ctx, fm, mix(mCol, '#ffffff', night ? 0.04 : 0.18), mix(mCol, far, 0.25), bot, 0.5, null, 1, H * 0.2);
+  if (key === 'frost') { // snow caps
+    ctx.save(); ridge(ctx, fm); ctx.clip(); ctx.fillStyle = 'rgba(255,255,255,0.75)'; ctx.beginPath(); ctx.moveTo(-8, 0);
+    for (let x = -8; x <= W + 8; x += 4) ctx.lineTo(x, Math.min(fm(x) + 26 + Math.sin(x * 0.07) * 6, H * 0.36)); ctx.lineTo(W + 8, 0); ctx.closePath(); ctx.fill(); ctx.restore();
+  }
+  if (key === 'volcano') { for (let x = 128; x < W; x += 512) { const px = x + r.range(-60, 60); let best = px, by = 1e9; for (let q = px - 120; q < px + 120; q += 4) if (fm(q) < by) { by = fm(q); best = q; } glow(ctx, best, by, 90, '#FF7A2E', 0.55); glow(ctx, best, by - 30, 50, '#FFC060', 0.35); } }
+  stroke(ctx, fm, rgba('#ffffff', night ? 0.08 : 0.28), 3, 1.5);
+  // 2. realm landmarks, faded into the haze
+  const featCol = mix(mix(far, bot, 0.3), mCol, 0.2);
+  for (const [fx, sc, k, flip] of [[260, 0.82, 'bgf0', false], [930, 1.0, 'bgf1', false], [1540, 0.74, 'bgf0', true]]) {
+    const s = S[`${key}_${k}`]; if (!s) continue; putWrap(ctx, silhouette(s, featCol), fx, H * 0.58, s.w * sc, s.h * sc, 0.92, flip);
+  }
+  // 3. far hills
+  const ff = profile(style === 'mesa' ? 'mesa' : 'round', H * 0.5, 30, 4, 9, 2.1);
+  layer(ctx, ff, mix(far, bot, 0.18), mix(far, mid, 0.35), bot, 0.4, [shade(far, 0.08), shade(far, -0.06)], 11, H * 0.38);
+  stroke(ctx, ff, rgba('#ffffff', night ? 0.1 : 0.32), 3, 1.5);
+  if (key === 'caves' || key === 'grove') for (let i = 0; i < 70; i++) { const x = r.f() * W; const y = ff(x) + r.range(8, 90); glow(ctx, x, y, r.range(4, 9), key === 'caves' ? '#7CF5FF' : '#C8FFE8', r.range(0.35, 0.8)); }
+  // 4. tree line along the mid-hill crest
+  const fh = profile('round', H * 0.62, 24, 5, 11, 3.3);
+  const treeCol = mix(mid, far, 0.42);
+  const trees = [S[`${key}_tree0`], S[`${key}_tree1`]].filter(Boolean).map(s => ({ s, img: silhouette(s, treeCol) }));
+  if (trees.length && key !== 'candy') {
+    const tr = R(77);
+    for (let x = 0; x < W; x += tr.range(34, 90)) { const t = tr.pick(trees); const sc = tr.range(0.26, 0.4); if (tr.f() < 0.25) continue; putWrap(ctx, t.img, x, fh(x) + 10, t.s.w * sc, t.s.h * sc, 1, tr.f() < 0.5); }
+  }
+  if (key === 'candy') { const tr = R(78); for (let x = 0; x < W; x += tr.range(90, 160)) { const rr = tr.range(16, 30); ctx.fillStyle = treeCol; for (const ox of [-W, 0, W]) { circle(ctx, x + ox, fh(x) - rr * 0.6, rr); ctx.fill(); ctx.fillRect(x + ox - 3, fh(x) - rr * 0.6, 6, rr); } } }
+  // 5. mid hills with rim light
+  layer(ctx, fh, mix(mid, far, 0.22), shade(mid, -0.06), mix(mid, near, 0.5), 0.35, [shade(mid, 0.1), shade(mid, -0.08), mix(mid, '#ffffff', 0.2)], 21, H * 0.52);
+  stroke(ctx, fh, rgba('#ffffff', night ? 0.14 : 0.4), 4, 2);
+  stroke(ctx, fh, rgba(shade(mid, -0.35), 0.25), 2, 8);
+  return c;
+}
+try {
+  const keys = (new URLSearchParams(location.search).get('realms') || Object.keys(PAL).join(',')).split(',');
+  const images = {}; for (const k of keys) images['bg_' + k] = bg(k).toDataURL('image/png');
+  document.getElementById('out').textContent = JSON.stringify({ images });
+} catch (e) { document.getElementById('out').textContent = JSON.stringify({ error: String(e.stack || e), images: {} }); }
+</script></body></html>

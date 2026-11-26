@@ -1,0 +1,75 @@
+<!doctype html><html><body><pre id="out"></pre>
+<script src="lib.js"></script><script src="hero.js"></script><script src="enemies.js"></script><script src="items.js"></script><script src="tiles.js"></script>
+<script>
+// Painted realm panoramas used as menu backgrounds (home, level map). Centre kept clear for UI.
+const PAL = {
+  meadow: ['#5FB8F5','#D6F1FF','#A9D4EC','#7CC26A','#4E9E48','#FFF4C8', false],
+  forest: ['#6FC6B0','#E6F6D6','#9BCAB0','#4C9A62','#2E6E46','#FFF0C0', false],
+  caves: ['#1E1640','#4E3A86','#3A2E6A','#2E2456','#231B44','#9CF5FF', true],
+  desert: ['#F29A4E','#FFE4AA','#F0C08A','#E2A266','#C9844A','#FFF6D0', false],
+  frost: ['#8CC8FF','#EEF8FF','#C6E0F6','#A2C8EA','#7EA8D4','#FFFFFF', false],
+  lagoon: ['#26B2CC','#C0F4EE','#8CDCD6','#46B28E','#2E8A6E','#FFF6C8', false],
+  candy: ['#F2A8CF','#FFF0F8','#F8CCE4','#EAA8CC','#D888B8','#FFFFFF', false],
+  volcano: ['#3A0E14','#D44A24','#7A2A26','#4A1E22','#2E1418','#FFB050', true],
+  grove: ['#10163A','#343A78','#2A3062','#1E3048','#15243A','#E8F0FF', true],
+  clockwork: ['#3A60A0','#B8D0F2','#8EA6CC','#6A80A6','#4E6086','#FFF0C0', false],
+};
+function hillLine(ctx, W, H, base, amp, f1, f2, seed) {
+  ctx.beginPath(); ctx.moveTo(0, H);
+  for (let x = 0; x <= W; x += 8) { const y = base + Math.sin(x / W * Math.PI * f1 + seed) * amp + Math.sin(x / W * Math.PI * f2 + seed * 2.3) * amp * 0.35; ctx.lineTo(x, y); }
+  ctx.lineTo(W, H); ctx.closePath();
+}
+function tinted(s, color, alpha) {
+  const c = document.createElement('canvas'); c.width = s.w; c.height = s.h; const x = c.getContext('2d');
+  x.drawImage(s.canvas, 0, 0); x.globalCompositeOperation = 'source-in'; x.fillStyle = color; x.globalAlpha = alpha; x.fillRect(0, 0, s.w, s.h); return c;
+}
+function scene(key) {
+  const W = 1600, H = 720; const [top, bot, far, mid, near, sun, night] = PAL[key];
+  const S = {}; realmSprites(key).forEach(s => S[s.name] = s);
+  const c = document.createElement('canvas'); c.width = W; c.height = H; const ctx = c.getContext('2d');
+  ctx.fillStyle = lin(ctx, 0, 0, 0, H, [[0, top], [0.75, bot], [1, bot]]); ctx.fillRect(0, 0, W, H);
+  if (night) { const r = R(7); for (let i = 0; i < 120; i++) { ctx.fillStyle = `rgba(255,255,255,${r.range(0.2, 0.9)})`; circle(ctx, r.f() * W, r.f() * H * 0.6, r.range(0.8, 2.2)); ctx.fill(); } }
+  // sun / moon
+  glow(ctx, W * 0.8, H * 0.2, 260, sun, night ? 0.35 : 0.55);
+  ctx.fillStyle = rad(ctx, W * 0.8 - 10, H * 0.2 - 10, 4, W * 0.8, H * 0.2, 56, [[0, '#ffffff'], [1, mix(sun, '#ffffff', 0.3)]]); circle(ctx, W * 0.8, H * 0.2, 56); ctx.fill();
+  if (!night) { ctx.save(); ctx.globalCompositeOperation = 'lighter'; for (let i = 0; i < 6; i++) { const a = 1.9 + i * 0.22; ctx.fillStyle = rgba(sun, 0.06); ctx.beginPath(); ctx.moveTo(W * 0.8, H * 0.2); ctx.lineTo(W * 0.8 + Math.cos(a) * 1600, H * 0.2 + Math.sin(a) * 1600); ctx.lineTo(W * 0.8 + Math.cos(a + 0.08) * 1600, H * 0.2 + Math.sin(a + 0.08) * 1600); ctx.fill(); } ctx.restore(); }
+  // far hills + features
+  ctx.fillStyle = lin(ctx, 0, H * 0.45, 0, H, [[0, mix(far, bot, 0.35)], [1, far]]); hillLine(ctx, W, H, H * 0.47, 34, 2.2, 5.1, 1.1); ctx.fill();
+  const featCol = mix(far, mid, 0.3);
+  for (const [fx, sc, k] of [[W * 0.12, 1.05, 'bgf0'], [W * 0.62, 1.25, 'bgf1'], [W * 0.93, 0.9, 'bgf0']]) { const s = S[`${key}_${k}`]; ctx.globalAlpha = 0.85; ctx.drawImage(tinted(s, featCol, 1), fx - s.w * sc / 2, H * 0.6 - s.h * sc, s.w * sc, s.h * sc); ctx.globalAlpha = 1; }
+  // clouds
+  for (const [cx, cy, sc, a] of [[W * 0.18, H * 0.16, 1.1, 0.9], [W * 0.5, H * 0.1, 0.8, 0.75], [W * 0.68, H * 0.3, 0.7, 0.6]]) { const s = S[`${key}_cloud${Math.round(cx) % 3}`] || S[`${key}_cloud0`]; ctx.globalAlpha = night ? a * 0.35 : a; ctx.drawImage(s.canvas, cx - s.w * sc / 2, cy - s.h * sc / 2, s.w * sc, s.h * sc); ctx.globalAlpha = 1; }
+  // mid + near hills with rim light
+  ctx.fillStyle = lin(ctx, 0, H * 0.6, 0, H, [[0, mix(mid, far, 0.25)], [1, mid]]); hillLine(ctx, W, H, H * 0.58, 26, 3.1, 7.3, 2.4); ctx.fill();
+  ctx.strokeStyle = rgba('#ffffff', night ? 0.12 : 0.35); ctx.lineWidth = 4; ctx.beginPath(); for (let x = 0; x <= W; x += 8) { const y = H * 0.58 + Math.sin(x / W * Math.PI * 3.1 + 2.4) * 26 + Math.sin(x / W * Math.PI * 7.3 + 5.52) * 9; x ? ctx.lineTo(x, y) : ctx.moveTo(x, y); } ctx.stroke();
+  ctx.fillStyle = lin(ctx, 0, H * 0.7, 0, H, [[0, mix(near, mid, 0.3)], [1, near]]); hillLine(ctx, W, H, H * 0.66, 18, 2.5, 6.1, 4.2); ctx.fill();
+  // ground strip of real terrain tiles
+  const ts = 84, gy = Math.round(H * 0.74);
+  for (let x = -ts; x < W + ts; x += ts) {
+    const raised = (x < W * 0.12 || x > W * 0.86);
+    const y0 = raised ? gy - ts : gy;
+    for (let y = y0; y < H + ts; y += ts) {
+      const topOpen = y === y0; const m = (topOpen ? 1 : 0) | ((raised && x + ts >= W * 0.12 && x < W * 0.5 && y < gy) ? 2 : 0) | ((raised && x - ts < W * 0.86 && x > W * 0.5 && y < gy) ? 8 : 0);
+      ctx.drawImage(S[`${key}_t${m}`].canvas, x, y, ts, ts);
+    }
+  }
+  for (let x = -ts; x < W + ts; x += ts) { const raised = (x < W * 0.12 || x > W * 0.86); const y0 = raised ? gy - ts : gy; const l = S[`${key}_lip_mid`]; ctx.drawImage(l.canvas, x - ts * 8 / 128, y0 - ts * 22 / 128, ts * 144 / 128, ts * 64 / 128); }
+  // decor at the sides (centre left clear for the UI)
+  const put = (name, x, y, sc, flip) => { const s = S[`${key}_${name}`]; if (!s) return; ctx.save(); ctx.translate(x, y); if (flip) ctx.scale(-1, 1); ctx.drawImage(s.canvas, -s.px * sc, -s.py * sc, s.w * sc, s.h * sc); ctx.restore(); };
+  put('tree0', W * 0.06, gy - ts + 4, 0.95, false); put('tree1', W * 0.94, gy - ts + 4, 0.9, true);
+  put('bush0', W * 0.2, gy + 4, 0.75, false); put('bush1', W * 0.79, gy + 4, 0.7, true);
+  put('flower0', W * 0.27, gy + 2, 0.8); put('flower1', W * 0.73, gy + 2, 0.8); put('grass0', W * 0.33, gy + 2, 0.8); put('grass1', W * 0.66, gy + 2, 0.8);
+  put('rock0', W * 0.42, gy + 4, 0.6); put('special0', W * 0.58, gy + 4, 0.65);
+  // foreground foliage in the corners
+  const fg = S[`${key}_fg0`]; ctx.globalAlpha = 0.95;
+  ctx.save(); ctx.filter = 'brightness(0.55)'; ctx.drawImage(fg.canvas, -40, H - fg.h * 1.1 + 30, fg.w * 1.1, fg.h * 1.1); ctx.translate(W + 40, 0); ctx.scale(-1, 1); ctx.drawImage(fg.canvas, 0, H - fg.h * 1.1 + 30, fg.w * 1.1, fg.h * 1.1); ctx.restore(); ctx.globalAlpha = 1;
+  // soft vignette
+  ctx.fillStyle = rad(ctx, W / 2, H * 0.45, H * 0.4, W / 2, H * 0.5, W * 0.62, [[0, 'rgba(0,0,0,0)'], [1, 'rgba(10,10,30,0.28)']]); ctx.fillRect(0, 0, W, H);
+  return c;
+}
+try {
+  const keys = (new URLSearchParams(location.search).get('realms') || Object.keys(PAL).join(',')).split(',');
+  const images = {}; for (const k of keys) images['scene_' + k] = scene(k).toDataURL('image/png');
+  document.getElementById('out').textContent = JSON.stringify({ images });
+} catch (e) { document.getElementById('out').textContent = JSON.stringify({ error: String(e.stack || e), images: {} }); }
+</script></body></html>
