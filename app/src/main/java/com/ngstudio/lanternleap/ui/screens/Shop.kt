@@ -29,6 +29,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.text.style.TextAlign
@@ -38,6 +39,9 @@ import com.ngstudio.lanternleap.R
 import com.ngstudio.lanternleap.data.Catalog
 import com.ngstudio.lanternleap.data.Currency
 import com.ngstudio.lanternleap.data.Save
+import com.ngstudio.lanternleap.data.WeaponDef
+import com.ngstudio.lanternleap.data.Weapons
+import androidx.compose.ui.draw.alpha
 import com.ngstudio.lanternleap.ui.Toast
 import com.ngstudio.lanternleap.ui.components.softGloss
 import com.ngstudio.lanternleap.ui.components.BodyText
@@ -104,12 +108,14 @@ private fun CharacterCard(key: String, name: String, preview: Int, badge: String
 
 @Composable
 fun StoreTab() {
-    var tab by remember { mutableIntStateOf(0) }
+    var tab by remember { mutableIntStateOf(7) }   // open on Blasters
     val tabs = listOf("Skins" to R.drawable.ic_profile, "Animals" to R.drawable.ic_paw, "Pets" to R.drawable.ic_heart, "Trails" to R.drawable.ic_bolt,
-        "Boosters" to R.drawable.ic_gift, "Upgrades" to R.drawable.ic_rocket, "Themes" to R.drawable.ic_palette)
+        "Boosters" to R.drawable.ic_gift, "Upgrades" to R.drawable.ic_rocket, "Themes" to R.drawable.ic_palette, "Blasters" to R.drawable.weapon_pop)
+    val order = listOf(7, 0, 1, 2, 3, 4, 5, 6)   // the Blasters tab sits up front
     Column(Modifier.fillMaxSize().padding(horizontal = 12.dp)) {
         Row(Modifier.fillMaxWidth().horizontalScroll(androidx.compose.foundation.rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-            tabs.forEachIndexed { i, (label, icon) ->
+            GameButton("3D Showroom", { com.ngstudio.lanternleap.ui.Nav.push(com.ngstudio.lanternleap.ui.Screen.Showroom) }, height = 38.dp, textSize = 14.sp, icon = R.drawable.ic_star, iconSize = 20.dp, color = ui.primary, dark = ui.primaryDark)
+            order.forEach { i -> val (label, icon) = tabs[i]
                 GameButton(label, { tab = i }, height = 38.dp, textSize = 14.sp, icon = icon, iconSize = 20.dp,
                     color = if (tab == i) ui.accent else ui.panelDark, dark = if (tab == i) ui.accentDark else ui.panelBorder)
             }
@@ -117,6 +123,7 @@ fun StoreTab() {
         Spacer(Modifier.height(6.dp))
         Box(Modifier.weight(1f).fillMaxWidth()) {
             if (tab == 6) { ThemesCollection(); return@Box }
+            if (tab == 7) { ZapperShelf(); return@Box }
             LazyRow(Modifier.fillMaxSize(), horizontalArrangement = Arrangement.spacedBy(10.dp), contentPadding = androidx.compose.foundation.layout.PaddingValues(vertical = 2.dp, horizontal = 2.dp)) {
                 when (tab) {
                     0 -> items(Catalog.skins, key = { it.id }) { s -> CharacterCard(s.id, s.name, s.preview, null, 0, s.price, s.currency) }
@@ -240,3 +247,109 @@ fun ThemesCollection() {
 }
 
 @Suppress("unused") private fun Color.l() = lighter().darker()
+
+// ------------------------------------------------------------------ Blasters (docs/ROUND4_VISUALS_WEAPONS_POLISH.md §C)
+private fun weaponPreview(id: String): Int = when (id) {
+    "twin" -> R.drawable.weapon_twin; "scatter" -> R.drawable.weapon_scatter; "rapid" -> R.drawable.weapon_rapid
+    "bubble" -> R.drawable.weapon_bubble; "frost" -> R.drawable.weapon_frost; "disc" -> R.drawable.weapon_disc
+    "seeker" -> R.drawable.weapon_seeker; "thunder" -> R.drawable.weapon_thunder; "nova" -> R.drawable.weapon_nova
+    else -> R.drawable.weapon_pop
+}
+
+private fun notEnough(cur: Currency) {
+    AudioBus.play("DENIED"); Toast.show(if (cur == Currency.COINS) "Not enough coins" else "Not enough gems", if (cur == Currency.COINS) R.drawable.ic_coin else R.drawable.ic_gem)
+}
+
+@Composable
+fun ZapperShelf() {
+    LazyRow(Modifier.fillMaxSize(), horizontalArrangement = Arrangement.spacedBy(10.dp), contentPadding = androidx.compose.foundation.layout.PaddingValues(vertical = 2.dp, horizontal = 2.dp)) {
+        item(key = "how") {
+            ItemCard(168) {
+                Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center, modifier = Modifier.fillMaxSize()) {
+                    GameText("Blasters", 18.sp, ui.text, stroke = Color.Transparent, strokeWidth = 0f)
+                    Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(vertical = 4.dp).drawBehind { drawRoundRect(Color(0xFF6A4AD8), cornerRadius = CornerRadius(12.dp.toPx())) }.padding(horizontal = 10.dp, vertical = 4.dp)) {
+                        Icon(R.drawable.ic_bolt, 24.dp); Spacer(Modifier.width(4.dp)); GameText("${Save.cores}", 20.sp, Color.White)
+                    }
+                    BodyText("Power Cores", 12.sp, ui.text, align = TextAlign.Center, bold = true)
+                    BodyText("Boss stages give 2, every 10th stage gives 1. Cores power blasters up to Lv5.", 11.sp, ui.textDim, align = TextAlign.Center)
+                    Spacer(Modifier.height(4.dp))
+                    BodyText("New blasters unlock as you reach bigger stages.", 11.sp, ui.primary, align = TextAlign.Center)
+                }
+            }
+        }
+        items(Weapons.all, key = { it.id }) { d -> WeaponCard(d) }
+    }
+}
+
+@Composable
+private fun WeaponCard(d: WeaponDef) {
+    val unlocked = Save.weaponUnlocked(d)
+    val own = Save.ownsWeapon(d.id); val eq = Save.weapon == d.id; val lvl = Save.weaponLevel(d.id)
+    val tint = Color(d.color)
+    // pale blasters get a deeper bar colour so the pips read on the cream card
+    val bar = if (tint.luminance() > 0.7f) androidx.compose.ui.graphics.lerp(tint, Color(0xFF2F5F8F), 0.5f) else tint
+    val cost = if (own) Save.weaponUpgradeCost(d) else null
+    // landscape phones have ~190 dp of shelf height: picture left, stats right, buttons along the bottom
+    ItemCard(300, eq) {
+        Column(Modifier.fillMaxSize()) {
+            Row(Modifier.weight(1f).fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                Box(Modifier.width(100.dp), contentAlignment = Alignment.Center) {
+                    Icon(weaponPreview(d.id), 92.dp, (if (eq) Modifier.bob(4.dp, 1000) else Modifier).alpha(if (unlocked) 1f else 0.28f))
+                    if (!unlocked) Icon(R.drawable.ic_lock, 34.dp)
+                    if (own) GameText("Lv $lvl", 12.sp, Color.White, modifier = Modifier.align(Alignment.TopEnd).drawBehind { drawRoundRect(bar, cornerRadius = CornerRadius(8.dp.toPx())) }.padding(horizontal = 5.dp, vertical = 1.dp))
+                }
+                Spacer(Modifier.width(6.dp))
+                Column(Modifier.weight(1f)) {
+                    GameText(d.name, 15.sp, ui.text, stroke = Color.Transparent, strokeWidth = 0f, maxLines = 1)
+                    BodyText(d.verb, 11.sp, ui.textDim)
+                    Spacer(Modifier.height(3.dp))
+                    val pl = if (own) lvl else 1
+                    StatPips("Power", Weapons.powerBar(d, pl), if (own && (lvl == 3 || lvl == 4)) 1 else 0, bar, max = 7)
+                    StatPips("Speed", Weapons.speedBarAt(d, pl), if (own && lvl == 1) 1 else 0, bar, max = 6)
+                    StatPips("Range", d.range, 0, bar)
+                    StatPips("Glow use", d.glow, 0, Color(0xFF8CC63A), max = 3)
+                    if (own && lvl < Weapons.MAX_LEVEL) BodyText(when (lvl) { 1 -> "Next: faster"; 2 -> "Next: ${d.lv3}"; else -> "Next: more power" }, 10.sp, ui.primary)
+                }
+            }
+            Spacer(Modifier.height(4.dp))
+            when {
+                !unlocked -> Box(Modifier.fillMaxWidth().height(40.dp).drawBehind { drawRoundRect(Color(0x22000000), cornerRadius = CornerRadius(12.dp.toPx())) }, contentAlignment = Alignment.Center) {
+                    GameText("Unlocks at Stage ${d.unlock}", 14.sp, ui.textDim, stroke = Color.Transparent, strokeWidth = 0f)
+                }
+                !own -> PriceButton(d.currency, d.price) {
+                    if (Save.buyWeapon(d)) { AudioBus.play("PURCHASE"); Toast.show("${d.name} equipped!", R.drawable.ic_bolt) } else notEnough(d.currency)
+                }
+                else -> Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
+                    if (eq) Box(Modifier.weight(1f).height(40.dp), contentAlignment = Alignment.Center) { GameText("Equipped", 14.sp, ui.primary, stroke = Color.Transparent, strokeWidth = 0f) }
+                    else GameButton("Equip", { Save.equipWeapon(d.id); AudioBus.play("UNLOCK"); Toast.show("${d.name} ready!", R.drawable.ic_bolt) }, Modifier.weight(1f), height = 40.dp, textSize = 15.sp)
+                    when {
+                        cost == null -> Box(Modifier.weight(1f).height(40.dp), contentAlignment = Alignment.Center) { GameText("MAX LEVEL", 13.sp, ui.accent, stroke = Color.Transparent, strokeWidth = 0f) }
+                        cost.first -> GameButton("Lv ${lvl + 1}  ${cost.second}", {
+                            if (Save.upgradeWeapon(d)) { AudioBus.play("PURCHASE"); Toast.show("${d.name} is now Lv ${lvl + 1}!", R.drawable.ic_bolt) }
+                            else { AudioBus.play("DENIED"); Toast.show("Need ${cost.second} Power Core" + (if (cost.second > 1) "s" else "") + ": clear boss and 10th stages", R.drawable.ic_bolt) }
+                        }, Modifier.weight(1.3f), icon = R.drawable.ic_bolt, height = 40.dp, textSize = 14.sp, iconSize = 18.dp, color = Color(0xFF7A5AF0), dark = Color(0xFF4A32A8))
+                        else -> GameButton("Lv ${lvl + 1}  %,d".format(cost.second), {
+                            if (Save.upgradeWeapon(d)) { AudioBus.play("PURCHASE"); Toast.show("${d.name} is now Lv ${lvl + 1}!", R.drawable.ic_rocket) } else notEnough(d.currency)
+                        }, Modifier.weight(1.3f), icon = if (d.currency == Currency.COINS) R.drawable.ic_coin else R.drawable.ic_gem, height = 40.dp, textSize = 14.sp, iconSize = 18.dp, color = ui.accent, dark = ui.accentDark)
+                    }
+                }
+            }
+        }
+    }
+}
+
+/** One stat line: label + 5 pips (ghost pips preview the next upgrade). Numbers are not needed: pips read in greyscale. */
+@Composable
+private fun StatPips(label: String, value: Int, ghost: Int, tint: Color, max: Int = 5) {
+    Row(Modifier.fillMaxWidth().padding(vertical = 1.dp), verticalAlignment = Alignment.CenterVertically) {
+        BodyText(label, 10.sp, ui.textDim, modifier = Modifier.width(52.dp))
+        val empty = if (ui.dark) Color(0x30FFFFFF) else Color(0x30000000)
+        Canvas(Modifier.weight(1f).height(8.dp)) {
+            val gap = 3.dp.toPx(); val pw = (size.width - gap * (max - 1)) / max
+            for (i in 0 until max) {
+                val c = when { i < value -> tint; i < value + ghost -> Color(0xFF5BD14A).copy(alpha = 0.6f); else -> empty }
+                drawRoundRect(c, Offset(i * (pw + gap), 0f), Size(pw, size.height), CornerRadius(4.dp.toPx()))
+            }
+        }
+    }
+}

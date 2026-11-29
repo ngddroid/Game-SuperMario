@@ -455,6 +455,14 @@ class WorldRenderer(private val main: Atlas, private val realmAtlas: Atlas, val 
                 Projectile.SEED -> M("proj_seed")?.let { b.draw(it, x, y, 0.9f, 0.9f, time * 8f, Col.WHITE) }
                 Projectile.DRAGON -> { glow?.let { b.draw(it, x, y, 0.9f, 0.9f, 0f, Col.add(1f, 0.5f, 0.2f, 0.8f)) }; M("fx_sparkle")?.let { b.draw(it, x, y, 0.4f, 0.4f, time * 10f, Col.add(1f, 0.9f, 0.5f, 1f)) } }
                 Projectile.BOSS_SHOT -> { glow?.let { b.draw(it, x, y, 1.2f, 1.2f, 0f, Col.add(1f, 0.4f, 0.6f, 0.6f)) }; M("fx_circle")?.let { b.draw(it, x, y, 0.55f, 0.55f, 0f, Col.rgb(0xFF5A8A)) } }
+                // zappers in the Classic renderer: a tinted glow + sparkle per shot (the 3D view has full models)
+                in Projectile.W_FIRST..Projectile.W_LAST -> {
+                    val c = com.ngstudio.lanternleap.data.Weapons.byKind(p.type - Projectile.W_FIRST).color.toInt()
+                    val r = ((c shr 16) and 255) / 255f; val g = ((c shr 8) and 255) / 255f; val bl = (c and 255) / 255f
+                    val sz = when (p.type) { Projectile.W_BUBBLE -> 1.3f; Projectile.W_NOVA -> 1.6f; else -> 0.8f }
+                    glow?.let { b.draw(it, x, y, sz, sz, 0f, Col.add(r, g, bl, 0.7f)) }
+                    M(if (p.type == Projectile.W_BUBBLE) "fx_circle" else "fx_sparkle")?.let { b.draw(it, x, y, sz * 0.5f, sz * 0.5f, time * 10f, Col.add(r, g, bl, 1f)) }
+                }
             }
         }
     }

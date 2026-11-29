@@ -43,8 +43,11 @@ android {
             // Debug: tapping a locked level offers a simulated rewarded ad that unlocks it.
             buildConfigField("boolean", "ADS_UNLOCK_ENABLED", "true")
             buildConfigField("boolean", "DEBUG_TOOLS", "true")
+            // Godot ships native engine libraries; debug installs only need the test phone's ABI
+            ndk { abiFilters += listOf("arm64-v8a") }
         }
         release {
+            ndk { abiFilters += listOf("arm64-v8a", "armeabi-v7a") }
             // Release: flip ADS_UNLOCK_ENABLED to true once a real RewardedAds provider (AdMob) is wired in.
             buildConfigField("boolean", "ADS_UNLOCK_ENABLED", "false")
             buildConfigField("boolean", "DEBUG_TOOLS", "false")
@@ -75,13 +78,17 @@ android {
         buildConfig = true
     }
     androidResources {
-        noCompress += listOf("webp", "bin")
+        noCompress += listOf("webp", "bin", "pck")
+        // Godot's exported project keeps its caches under ".godot/", so dot-folders must be packaged
+        ignoreAssetsPattern = "!.svn:!.git:!.gitignore:!.ds_store:!*.scc:<dir>_*:!CVS:!thumbs.db:!picasa.ini:!*~"
     }
+    // Godot rendering layer, exported by tools/godot/build_pck.sh (res:// = APK assets root)
+    sourceSets.getByName("main").assets.directories += "godot-assets"
     testOptions {
         unitTests.all { test ->
             test.maxHeapSize = "2g"
             test.testLogging.showStandardStreams = true
-            for (key in listOf("dump.level", "dump.attempt", "dump.from", "levels.from", "levels.to")) {
+            for (key in listOf("dump.level", "dump.attempt", "dump.from", "levels.from", "levels.to", "preview.levels", "preview.fur", "preview.hat", "preview.frames", "preview.every", "preview.pet", "preview.weapon", "preview.fire", "preview.bonus")) {
                 providers.systemProperty(key).orNull?.let { test.systemProperty(key, it) }
             }
         }
@@ -99,6 +106,8 @@ dependencies {
     implementation(libs.androidx.core.ktx)
     implementation(libs.androidx.core.splashscreen)
     implementation(libs.androidx.lifecycle.runtime.ktx)
+    implementation(libs.androidx.fragment)
+    implementation(libs.godot)
     testImplementation(libs.junit)
     androidTestImplementation(platform(libs.androidx.compose.bom))
     androidTestImplementation(libs.androidx.compose.ui.test.junit4)

@@ -37,7 +37,13 @@ object Save {
     var onboardingDone by mutableStateOf(false)
     var skin by mutableStateOf("explorer"); private set
     var pet by mutableStateOf(""); private set
+    /** Victory pose played at the Sky Lantern shrine (F4). */
+    var victoryPose by mutableStateOf("cheer"); private set
     var trail by mutableStateOf(""); private set
+    /** Equipped zapper (FIRE button). The Spark Lantern is free and always owned. */
+    var weapon by mutableStateOf("pop"); private set
+    /** Power Cores: earned on big stages (boss clears and every 10th stage), spent on blaster Lv4 / Lv5. */
+    var cores by mutableIntStateOf(0); private set
     var theme by mutableStateOf("meadow"); private set
     var owned by mutableStateOf(setOf("skin:explorer", "theme:meadow")); private set
     var boosters by mutableStateOf(mapOf<String, Int>()); private set
@@ -57,8 +63,18 @@ object Save {
     private fun systemAnimationsOff(): Boolean = try { !android.animation.ValueAnimator.areAnimatorsEnabled() } catch (_: Throwable) { false }
     var assist by mutableStateOf(false)
     var showFps by mutableStateOf(false)
+    /** 0 = High (3D), 1 = Balanced (lighter 3D), 2 = Classic 2D renderer. */
+    var graphics by mutableStateOf(0)
+    /** Haptic strength 0..1 (F7). */
+    var hapticStrength by mutableStateOf(0.8f)
+    /** True once the first 3D level measured this phone's frame rate (F2 auto-detect). */
+    var gfxChecked = false
     var ctlPositions by mutableStateOf<FloatArray?>(null)  // custom button centres (fractions of screen): L, R, Jump, Action
     var debugAutopilot by mutableStateOf(false)   // debug builds only, not persisted
+    var debugFestival: String? = null               // debug builds only: force a festival
+    private var maxSeenDay = 0L
+    /** True when the device date is earlier than a day the game has already seen (date tampering guard). */
+    fun clockRolledBack(): Boolean = System.currentTimeMillis() / 86_400_000L < maxSeenDay - 1
     var dailyPopupShown = false                     // at most one auto popup per app launch
 
     // meta
@@ -87,14 +103,14 @@ object Save {
         val p = prefs
         coins = p.getInt("coins", 150); gems = p.getInt("gems", 5)
         onboardingDone = p.getBoolean("onboarding", false)
-        skin = p.getString("skin", "explorer")!!; pet = p.getString("pet", "")!!; trail = p.getString("trail", "")!!; theme = p.getString("theme", "meadow")!!
+        skin = p.getString("skin", "explorer")!!; weapon = Weapons.migrate(p.getString("weapon", "pop")!!).let { w -> if (Weapons.all.any { it.id == w }) w else "pop" }; cores = p.getInt("cores", 0); pet = p.getString("pet", "")!!; trail = p.getString("trail", "")!!; theme = p.getString("theme", "meadow")!!
         owned = p.getStringSet("owned", setOf("skin:explorer", "theme:meadow"))!!.toSet()
         boosters = decodeMap(p.getString("boosters", "")!!).mapValues { it.value.toInt() }
         upgrades = decodeMap(p.getString("upgrades", "")!!).mapValues { it.value.toInt() }
         adUnlocked = p.getStringSet("adUnlocked", emptySet())!!.mapNotNull { it.toIntOrNull() }.toSet()
         music = p.getFloat("music", 0.8f); sfx = p.getFloat("sfx", 0.9f); vibration = p.getBoolean("vibration", true)
         controlScale = p.getFloat("ctlScale", 1f); controlOpacity = p.getFloat("ctlOpacity", 0.55f); leftHanded = p.getBoolean("leftHanded", false)
-        oneThumb = p.getBoolean("oneThumb", false); ctlPositions = p.getString("ctlPos", "")!!.split(',').mapNotNull { it.toFloatOrNull() }.takeIf { it.size == 8 }?.toFloatArray(); reduceMotion = p.getBoolean("reduceMotion", false); assist = p.getBoolean("assist", false); showFps = p.getBoolean("showFps", false)
+        oneThumb = p.getBoolean("oneThumb", false); ctlPositions = p.getString("ctlPos", "")!!.split(',').mapNotNull { it.toFloatOrNull() }.takeIf { it.size == 8 || it.size == 10 }?.toFloatArray(); reduceMotion = p.getBoolean("reduceMotion", false); assist = p.getBoolean("assist", false); showFps = p.getBoolean("showFps", false); graphics = p.getInt("graphics", 0); hapticStrength = p.getFloat("hapStr", 0.8f); gfxChecked = p.getBoolean("gfxChecked", false)
         lastDailyDay = p.getLong("lastDaily", 0); dailyStreak = p.getInt("streak", 0); lastSpinDay = p.getLong("lastSpin", 0)
         dailyChallengeDay = p.getLong("dailyChallenge", 0); endlessBest = p.getInt("endlessBest", 0)
         missionDay = p.getLong("missionDay", 0)
@@ -102,17 +118,21 @@ object Save {
         achievementsClaimed = p.getStringSet("ach", emptySet())!!.toSet()
         stats = decodeMap(p.getString("stats", "")!!)
         lastLevelPlayed = p.getInt("lastLevel", 1)
+        victoryPose = p.getString("pose", "cheer") ?: "cheer"
+        maxSeenDay = p.getLong("maxSeenDay", 0L)
+        val todayDay = System.currentTimeMillis() / 86_400_000L
+        if (todayDay > maxSeenDay) { maxSeenDay = todayDay; p.edit().putLong("maxSeenDay", maxSeenDay).apply() }
     }
 
     fun saveSettings() {
         prefs.edit().putFloat("music", music).putFloat("sfx", sfx).putBoolean("vibration", vibration).putFloat("ctlScale", controlScale)
             .putFloat("ctlOpacity", controlOpacity).putBoolean("leftHanded", leftHanded).putBoolean("oneThumb", oneThumb)
-            .putBoolean("reduceMotion", reduceMotion).putBoolean("assist", assist).putBoolean("showFps", showFps)
+            .putBoolean("reduceMotion", reduceMotion).putBoolean("assist", assist).putBoolean("showFps", showFps).putInt("graphics", graphics).putFloat("hapStr", hapticStrength).putBoolean("gfxChecked", gfxChecked)
             .putString("ctlPos", ctlPositions?.joinToString(",") ?: "").apply()
     }
 
     private fun saveMeta() {
-        prefs.edit().putInt("coins", coins).putInt("gems", gems).putBoolean("onboarding", onboardingDone).putString("skin", skin).putString("pet", pet)
+        prefs.edit().putInt("coins", coins).putInt("gems", gems).putBoolean("onboarding", onboardingDone).putString("skin", skin).putString("weapon", weapon).putInt("cores", cores).putString("pet", pet)
             .putString("trail", trail).putString("theme", theme).putStringSet("owned", owned).putString("boosters", encodeMap(boosters.mapValues { it.value.toLong() }))
             .putString("upgrades", encodeMap(upgrades.mapValues { it.value.toLong() })).putStringSet("adUnlocked", adUnlocked.map { it.toString() }.toSet())
             .putLong("lastDaily", lastDailyDay).putInt("streak", dailyStreak).putLong("lastSpin", lastSpinDay).putLong("dailyChallenge", dailyChallengeDay)
@@ -177,9 +197,38 @@ object Save {
     fun owns(key: String) = key in owned
     fun grant(key: String) { owned = owned + key; if (key.startsWith("skin:")) setStat("skins", owned.count { it.startsWith("skin:") }.toLong()); if (key.startsWith("pet:")) setStat("pets", owned.count { it.startsWith("pet:") }.toLong()); saveMeta() }
     fun equipSkin(id: String) { skin = id; saveMeta() }
+
+    /** Victory poses: two free, the rest unlock as you progress (levels cleared). */
+    val poses = listOf("cheer" to 0, "wave" to 0, "dance" to 10, "bow" to 25, "flip" to 50, "spin" to 100)
+    fun poseUnlocked(id: String): Boolean = (poses.firstOrNull { it.first == id }?.second ?: 0) < nextLevel()
+    fun equipPose(id: String) { if (poseUnlocked(id)) { victoryPose = id; prefs.edit().putString("pose", id).apply() } }
     /** Preview image + display name of the equipped character (Rufi skin or animal). */
     fun characterPreview(): Int = Animals.list.firstOrNull { "an_" + it.id == skin }?.preview ?: (Catalog.skins.firstOrNull { it.id == skin } ?: Catalog.skins[0]).preview
     fun characterName(): String = Animals.list.firstOrNull { "an_" + it.id == skin }?.name ?: (Catalog.skins.firstOrNull { it.id == skin } ?: Catalog.skins[0]).name
+    fun ownsWeapon(id: String) = id == "pop" || "weapon:$id" in owned || "weapon:${legacyOf(id)}" in owned
+    private fun legacyOf(id: String) = when (id) { "scatter" -> "puffer"; "disc" -> "leaf"; "seeker" -> "swarm"; "thunder" -> "kite"; else -> id }
+    fun weaponLevel(id: String) = 1 + (upgrades["w_$id"] ?: 0)
+    /** A blaster appears in the shop once the player has reached its stage. */
+    fun weaponUnlocked(d: WeaponDef) = highestUnlocked() >= d.unlock || ownsWeapon(d.id)
+    fun equipWeapon(id: String) { if (ownsWeapon(id)) { weapon = id; saveMeta() } }
+    fun weaponsOwned() = Weapons.all.count { ownsWeapon(it.id) }
+    fun buyWeapon(d: WeaponDef): Boolean {
+        if (ownsWeapon(d.id) || !weaponUnlocked(d) || !spend(d.currency, d.price)) return false
+        owned = owned + "weapon:${d.id}"; weapon = d.id; setStat("weapons", weaponsOwned().toLong()); saveMeta(); return true
+    }
+    /** Cost of the next level: (coins or gems, amount) for Lv2-3, cores for Lv4-5, null at max. */
+    fun weaponUpgradeCost(d: WeaponDef): Pair<Boolean, Int>? {
+        val lvl = weaponLevel(d.id)
+        return when { lvl >= Weapons.MAX_LEVEL -> null; lvl <= 2 -> false to d.upgrade[lvl - 1]; else -> true to Weapons.CORE_COST[lvl - 3] }
+    }
+    fun upgradeWeapon(d: WeaponDef): Boolean {
+        if (!ownsWeapon(d.id)) return false
+        val (usesCores, cost) = weaponUpgradeCost(d) ?: return false
+        if (usesCores) { if (cores < cost) return false; cores -= cost } else if (!spend(d.currency, cost)) return false
+        upgrades = upgrades + ("w_${d.id}" to weaponLevel(d.id)); saveMeta(); return true
+    }
+    fun addCores(n: Int) { cores += n; bump("coresEarned", n.toLong()); saveMeta() }
+    fun debugGrantWeapon(id: String) { owned = owned + "weapon:$id"; saveMeta() }
     fun equipPet(id: String) { pet = if (pet == id) "" else id; saveMeta() }
     fun equipTrail(id: String) { trail = if (trail == id) "" else id; saveMeta() }
     fun equipTheme(id: String) { theme = id; saveMeta() }
@@ -223,6 +272,7 @@ object Save {
     fun achievementProgress(a: Catalog.AchDef): Long = when (a.stat) {
         "clears" -> clearedCount().toLong(); "stars" -> totalStars().toLong(); "streak" -> dailyStreak.toLong(); "endless" -> endlessBest.toLong()
         "perfect" -> { var c = 0L; for (i in 1..N) if (stars[i] >= 3) c++; c }
+        "weapons" -> weaponsOwned().toLong()
         else -> stat(a.stat)
     }
     fun claimAchievement(a: Catalog.AchDef): Boolean {
@@ -264,16 +314,17 @@ object Save {
         val t = Catalog.trails.firstOrNull { it.id == trail }
         return RunConfig(
             level = level, mode = mode, fur = animal?.let { "an_" + it.id } ?: s.fur, hat = if (animal != null) null else s.hat, bodyAcc = if (animal != null) null else s.body,
-            scarfColor = if (animal != null) 0x22B5A8 else s.scarf, patch = animal == null && s.patch, eyeGlow = animal == null && s.eyeGlow,
-            trail = t?.kind ?: 0, pet = p?.kind ?: 0,
-            maxHearts = 3 + upgradeLevel("hearts"), magnetRange = when (upgradeLevel("magnet")) { 1 -> 1.1f; 2 -> 1.7f; 3 -> 2.3f; else -> 0f },
+            scarfColor = if (goldScarf && owns("scarf:gold")) 0xF6C431 else if (animal != null) 0x22B5A8 else s.scarf, patch = animal == null && s.patch, eyeGlow = animal == null && s.eyeGlow,
+            trail = t?.kind ?: (if (Festivals.active() != null) 6 else 0), pet = p?.kind ?: 0,
+            maxHearts = if (mode == com.ngstudio.lanternleap.game.Mode.HARDCORE) 1 else 3 + upgradeLevel("hearts"), magnetRange = when (upgradeLevel("magnet")) { 1 -> 1.1f; 2 -> 1.7f; 3 -> 2.3f; else -> 0f },
             cometDuration = 8f + upgradeLevel("comet") * 1.5f, startBig = "shield" in useBoosters || helping,
             boosterMagnet = "magnet" in useBoosters, boosterHeart = "heart" in useBoosters, boosterDouble = "double" in useBoosters,
+            weapon = Weapons.byId(weapon).kind, weaponLevel = weaponLevel(weapon),
             assist = assist, reduceMotion = reduceMotion || systemAnimationsOff(), endlessStage = endlessStage, carryScore = carryScore, carryHearts = carryHearts, ghost = ghost,
         )
     }
 
-    class Reward(val coins: Int, val gems: Int, val firstClear: Boolean, val newGems: Int, val newStars: Int, val newTheme: String? = null, val newAnimal: String? = null)
+    class Reward(val coins: Int, val gems: Int, val firstClear: Boolean, val newGems: Int, val newStars: Int, val newTheme: String? = null, val newAnimal: String? = null, val cores: Int = 0)
 
     /** Boss first-clears reveal a secret (legendary) animal friend while any remain undiscovered. */
     private fun rollSecretAnimal(level: Int): String? {
@@ -306,6 +357,7 @@ object Save {
     fun applyResult(r: RunResult, extra: RunExtras): Reward {
         val n = r.level
         bump("stomps", extra.stomps.toLong()); bump("twirls", extra.twirls.toLong()); bump("crates", extra.crates.toLong()); bump("checkpoints", extra.checkpoints.toLong())
+        if (extra.zaps > 0) bump("zaps", extra.zaps.toLong())
         bump("deaths", r.deaths.toLong()); bump("playSec", r.timeUsed.toLong())
         if (!r.completed || n !in 1..N) { addCoins(r.coins); return Reward(r.coins, 0, false, 0, 0) }
         val first = !cleared[n]
@@ -319,6 +371,9 @@ object Save {
         var gemsWon = newGems
         val info = com.ngstudio.lanternleap.level.LevelInfo(n)
         if (first && info.isBoss) { gemsWon += 5; bump("bosses", 1) }
+        // big stages power up the blasters: boss = 2 Power Cores, every 10th stage = 1 (first clear only)
+        val coresWon = if (!first) 0 else if (info.isBoss) 2 else if (info.isGate) 1 else 0
+        if (coresWon > 0) { cores += coresWon; bump("coresEarned", coresWon.toLong()) }
         if (first) bump("clears", 1)
         bump("stars", newStars.toLong()); bump("gems", newGems.toLong())
         coins += coinsWon; gems += gemsWon; bump("coins", coinsWon.toLong())
@@ -326,20 +381,34 @@ object Save {
         val animal = if (first) rollSecretAnimal(n) else null
         val drop = if (first && animal == null) rollThemeDrop(n) else null
         saveMeta()
-        return Reward(coinsWon, gemsWon, first, newGems, newStars, drop, animal)
+        return Reward(coinsWon, gemsWon, first, newGems, newStars, drop, animal, coresWon)
     }
 
     fun applyEndless(score: Int, coinsGot: Int, extra: RunExtras) {
         if (score > endlessBest) endlessBest = score
-        bump("endless", 0); bump("stomps", extra.stomps.toLong()); bump("twirls", extra.twirls.toLong())
+        bump("endless", 0); bump("stomps", extra.stomps.toLong()); bump("twirls", extra.twirls.toLong()); if (extra.zaps > 0) bump("zaps", extra.zaps.toLong())
         missionProgress("endless", 1)
         addCoins(coinsGot)
     }
 
     fun applyDaily(completed: Boolean, coinsGot: Int, extra: RunExtras): Int {
-        addCoins(coinsGot); bump("stomps", extra.stomps.toLong())
+        addCoins(coinsGot); bump("stomps", extra.stomps.toLong()); if (extra.zaps > 0) bump("zaps", extra.zaps.toLong())
         if (completed && dailyChallengeAvailable()) { dailyChallengeDay = today(); gems += 3; coins += 300; bump("dailies", 1); saveMeta(); return 3 }
         return 0
+    }
+
+    // ---- Hardcore realm challenge (F10): the world's level 40 with 1 heart and no checkpoints
+    var goldScarf by mutableStateOf(true)
+    fun hardcoreLevel(world: Int) = world * com.ngstudio.lanternleap.level.LevelCatalog.LEVELS_PER_WORLD + 40
+    fun hardcoreOpen(world: Int) = isCleared(hardcoreLevel(world))
+    fun hardcoreDone(world: Int) = owns("hardcore:$world")
+    /** Returns gems awarded; the first ever clear also grants the Golden Scarf. */
+    fun applyHardcore(world: Int, completed: Boolean, coinsGot: Int): Reward {
+        addCoins(coinsGot)
+        if (!completed || hardcoreDone(world)) return Reward(coinsGot, 0, false, 0, 0)
+        owned = owned + "hardcore:$world" + "scarf:gold"
+        gems += 15; cores += 2; bump("hardcore", 1); bump("coresEarned", 2); saveMeta()
+        return Reward(coinsGot, 15, true, 0, 0, cores = 2)
     }
 
     fun resetProgress() {
@@ -353,4 +422,4 @@ object Save {
     fun debugClearTo(n: Int) { for (i in 1..min(n, N)) { cleared[i] = true; if (stars[i] < 1) stars[i] = 1 }; saveProgress(); lastLevelPlayed = min(n + 1, N); saveMeta(); progressVersion++ }
 }
 
-class RunExtras(val stomps: Int, val twirls: Int, val crates: Int, val checkpoints: Int)
+class RunExtras(val stomps: Int, val twirls: Int, val crates: Int, val checkpoints: Int, val zaps: Int = 0)

@@ -60,6 +60,7 @@ sealed class Screen {
     data object Main : Screen()
     data object Settings : Screen()
     data object ControlsEditor : Screen()
+    data object Showroom : Screen()
     data class Legal(val terms: Boolean) : Screen()
     class Game(val req: GameRequest) : Screen()
 }
@@ -87,7 +88,7 @@ fun AppRoot() {
     val dens = androidx.compose.ui.platform.LocalDensity.current
     val capped = androidx.compose.ui.unit.Density(dens.density, dens.fontScale.coerceIn(0.85f, 1.15f))  // cap huge system font sizes
     CompositionLocalProvider(LocalUi provides theme, androidx.compose.ui.platform.LocalDensity provides capped) {
-        Box(Modifier.fillMaxSize().background(Color(0xFF0F1B3D))) {
+        Box(Modifier.fillMaxSize().background(if (com.ngstudio.lanternleap.godot.Godot3D.gameVisible) Color.Transparent else Color(0xFF0F1B3D))) {
             val cur = Nav.current
             AnimatedContent(cur, transitionSpec = { (fadeIn(tween(260)) + scaleIn(tween(260), initialScale = 0.96f)) togetherWith fadeOut(tween(180)) }, label = "nav") { s ->
                 when (s) {
@@ -96,6 +97,7 @@ fun AppRoot() {
                     Screen.Main -> MainScreen()
                     Screen.Settings -> SettingsScreen()
                     Screen.ControlsEditor -> com.ngstudio.lanternleap.ui.screens.ControlsEditorScreen()
+                    Screen.Showroom -> com.ngstudio.lanternleap.ui.screens.ShowroomScreen()
                     is Screen.Legal -> LegalScreen(s.terms)
                     is Screen.Game -> GameScreen(s.req)
                 }

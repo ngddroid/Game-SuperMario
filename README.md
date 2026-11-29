@@ -51,6 +51,7 @@ Both flags are `BuildConfig` fields set in `app/build.gradle.kts`.
 adb shell am start -n com.ngstudio.lanternleap/.MainActivity --ei playLevel 351              # jump straight into level 351
 adb shell am start -n com.ngstudio.lanternleap/.MainActivity --ei playLevel 2 --ez autopilot true   # let the DemoPilot bot play
 adb shell am start -n com.ngstudio.lanternleap/.MainActivity --ei clearTo 137                # mark levels 1..137 as cleared
+adb shell am start -n com.ngstudio.lanternleap/.MainActivity --es festival winter             # force a festival (lights, colours, eid, lunar, spooky, winter)
 ```
 
 Useful level numbers:
@@ -216,6 +217,46 @@ Modes are listed in `Mode`: `CAMPAIGN`, `DAILY` (one seeded level a day) and `EN
 - `Palette.of(realm, variant)` holds every colour, so one realm's art serves all 10 remixes.
 - **`RufiRig.kt`** builds Rufi (and the 68 animals) from parts: body, head, ears, arms, legs and tail, posed procedurally. The pose comes from `poseFor()` (idle, run, jump, twirl, swim, glide, win, hurt and so on). Rig offsets mirror `tools/artforge/rig.js`, so **change both together**.
 - **`Controls.kt`** contains `TouchControls`: on-screen buttons that are resizable, movable and adjustable in opacity, plus left-handed and one-thumb modes. It also maps keyboard and controller keys (D-pad / A / B / Start / Esc). `InputRouter` connects the activity's key events to the active game.
+
+### 6b. 3D renderer: Godot 4.7.2 (`godot/` + `app/.../godot/`)
+
+The default renderer is real-time 3D drawn by an embedded **Godot** engine. The Kotlin simulation above is unchanged; Godot only draws it. The renderer above stays as **Classic 2D** (Settings → Graphics) and as the automatic fallback if Godot can't start. Design and status: `docs/GODOT_3D_MASTER_SCRIPT.md`.
+
+- **Embedding:**
+  - `MainActivity` (a `FragmentActivity` and `GodotHost`) puts one `GodotFragment` under the Compose UI for the whole process. Godot can't be re-initialised in-process, so never remove or replace that fragment.
+  - Menus are opaque. The game, Showroom and photo screens are transparent (`Godot3D.gameVisible`).
+- **Bridge (`LanternBridge`, GDScript singleton `LanternBridge`):**
+  - Kotlin sends commands as a signal: start or end a level, showroom, photo.
+  - GDScript pulls a level blob (`LevelBlob`, written in Godot's binary Variant format by `VarWriter` and decoded by `bytes_to_var`).
+  - Every frame GDScript pulls a snapshot (`GameSession.frame`). The layout constants live in `GameSession` **and** `godot/scripts/proto.gd`; keep them in sync.
+- **Godot side (`godot/scripts`):**
+  - `world.gd`: level build, camera, per-frame apply.
+  - `creature.gd` and its parts (`char_spec`, `ears`, `limbs`, `tails`, `markings`, `accessories`, `emotes`): the 3D character rig for Rufi, skins and animals.
+  - `enemies.gd`, `bosses.gd`, `items.gd`, `tile_art.gd`, `props.gd`, `prop_art.gd`, `backdrop.gd`: models and scenery, all built from code with `mesh_kit.gd`.
+  - `species.gd` and `species_head.gd`: per-family anatomy (10 families plus per-species overrides), painted fur patterns and face masks, so each animal has its own skull, snout, eyes, ears and tail instead of one shared head.
+  - `ambient.gd` with `ambient_wing` / `ambient_glow` shaders: butterflies, fireflies, embers, dust motes and bird flocks, each layer one GPU-animated MultiMesh.
+  - `zappers.gd`: the toy weapons' held props, shots and zapped-foe looks (bubble, ice block).
+  - `fx.gd`: particles from the Kotlin sim as MultiMesh buffers.
+  - `overlay.gd`: vignette, darkness, letterbox, photo filters.
+  - Shaders: unshaded toon lighting (`toon.gdshaderinc`), so the Mali GPU never runs per-light passes.
+- **Terrain mesh** is built in Kotlin (`TerrainMesher`) and sent in the blob.
+- **Build the 3D layer:** `tools/godot/build_pck.sh`. It runs the headless editor in `tools/godot/bin/` (not in git) and exports the project into `app/godot-assets/`, an extra APK assets root. The release engine reads `res://` from APK assets and refuses external packs. **Re-run it after every change in `godot/`.**
+- **Desktop tools (Mac):**
+  - `godot/tools/preview.tscn`: render real levels. Data comes from `./gradlew :app:testDebugUnitTest --tests '*GodotPreviewExport*' -Dpreview.levels=1,52`. Add `vista=<file>` for menu backgrounds.
+  - `portraits.tscn`: all menu character PNGs, the zapper icons (`weapon_*.png`), the app icon and the splash icon. Pass `only=<prefix>` to render a subset.
+  - Preview export extras: `-Dpreview.weapon=<0..6> -Dpreview.fire=<every N steps>` make the autopilot fire.
+  - `gallery.tscn`: model sheets.
+  - `prim_test.tscn`: mesh winding check.
+  - `godot/tools/gen_animal_db.py`: regenerates `animal_db.gd` from `tools/artforge/animals.js`.
+- **Zappers (FIRE button):** see `docs/ROUND4_VISUALS_WEAPONS_POLISH.md` §C.
+  - `data/Weapons.kt` defines the 7 toy weapons and their stats.
+  - `GameWorld.updateFire` / `fire` / `shotHits` run them.
+  - Shots are `Projectile` types 10–16. Foes get `bubbled` and `frozen` timers.
+  - Snapshot header slots `H_WEAPON` 31, `H_FIREANIM` 32 and `H_GLOW` 33. Enemy slot a4 packs bits: solid phase 1, frozen 2, bubbled 4.
+  - Shooting never touches `PlayerSim`, so the level validator is unaffected.
+- **Performance (realme RMX5313):** about 60 fps on High, about 51–65 draw calls, about 120k triangles, bridge plus apply about 2 ms per frame.
+  - Shader warm-up (about 4.5 s) runs behind the menus at boot.
+  - Balanced quality uses 0.8 render scale **without** MSAA. On 4.7.2 Mali, MSAA combined with a scale below 1 leaks memory.
 
 ---
 
@@ -406,12 +447,14 @@ There are no instrumented or UI tests. UI changes are checked on a device with t
 - **One shader, one batch:** each texture switch flushes the batch. Group draws by atlas: realm art, then main art, then animals.
 - **Dialogs are separate windows.** Effects that must appear above a dialog need to be drawn inside `GameDialog` (as `RewardFxLayer(inDialog = true)` is).
 - **`Animals.kt` and the `assets/atlas/*` files are generated.** Edit the sources in `tools/artforge`, not the outputs.
+- **3D layer:** after editing `godot/`, run `tools/godot/build_pck.sh` or the APK keeps the old export. New `class_name` scripts need a `--import` before `--check-only` can see them. Godot uses clockwise front faces: check new `MeshKit` primitives with `prim_test.tscn`.
 - **Shared test phone:** if several projects share one device, take turns. Don't change global device settings (screen size, font scale) on a shared phone; use an emulator for that.
 
 ---
 
 ## 15. Other docs
 
+- `docs/GODOT_3D_MASTER_SCRIPT.md`: the 3D/Godot upgrade script, market analysis, features F1–F10 and round status.
 - `docs/GAME_MASTER_PLAN.md`: original design, Play policy research, milestone status and change history.
 - `docs/POLISH_ROUND3.md`: the latest polish script and the Google Play quality checklist.
 - `docs/store/LISTING.md`: store title and descriptions, graphics list, Console form answers.

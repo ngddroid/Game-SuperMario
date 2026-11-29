@@ -7,6 +7,9 @@ import kotlin.math.floor
 
 /** Debug-only autopilot used for device smoke tests: runs right, jumps at ledge edges, walls and enemies, twirls over gaps. */
 class DemoPilot {
+    /** Press FIRE every N steps (0 = never). Used by the desktop preview to show zappers. */
+    var fireEvery = 0
+    private var step = 0
     private var hold = 0
     private var cool = 0
     private var stuck = 0
@@ -46,6 +49,8 @@ class DemoPilot {
             for (dx in 0..3) if (ground(w, s.x + dx, s.y) || ground(w, s.x + dx, s.y - 1f) || ground(w, s.x + dx, s.y - 2f) || ground(w, s.x + dx, s.y - 3f)) land = true
             if (!land) bits = bits or In.JUMP or In.JUMP_PRESSED
         }
+        step++
+        if (fireEvery > 0 && step % fireEvery == 0) bits = bits or In.FIRE_PRESSED
         return bits
     }
 }

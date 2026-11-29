@@ -25,6 +25,7 @@ object Decor {
 object LevelGenerator {
     const val HEIGHT = 22
     const val BONUS_W = 30
+    const val BONUS_DESIGNS = 10
     private const val MAX_ATTEMPTS = 60
 
     /** Deterministic: the same level number always yields the same validated level. */
@@ -62,6 +63,8 @@ object LevelGenerator {
         return generate(seedLevel)
     }
 }
+
+private const val BONUS_DESIGNS = LevelGenerator.BONUS_DESIGNS
 
 private class Gen(val n: Int, attempt: Int, val safe: Boolean = false, salt: Long = 0L) {
     val info = LevelInfo(n)
@@ -734,21 +737,99 @@ private class Gen(val n: Int, attempt: Int, val safe: Boolean = false, salt: Lon
         coinRow(x0 + 4, x0 + 7, s + 4)
     }
 
+    /**
+     * The secret coin room behind the purple portal. Ten hand-made layouts, rotated so neighbouring levels never
+     * repeat, each with its own coin picture, landmark and gem spot. It uses its own random stream, so the main
+     * level (and its validation) is exactly what it was before.
+     * Room frame: 30 wide, floor at y = 3, stone ceiling at y = 13, portals stand on the floor at lx 3 and lx 27.
+     */
     private fun buildBonusRoom() {
         val x0 = x
         L.bonusX0 = x0; L.bonusX1 = x0 + LevelGenerator.BONUS_W
-        val floor = 3
-        for (cx in x0 until x0 + LevelGenerator.BONUS_W) {
-            col(cx, floor)
-            for (yy in 13 until L.h) L.set(cx, yy, T.STONE)
+        val br = com.ngstudio.lanternleap.core.Pcg32.forLevel(n, 777_777L)
+        val f = 3
+        val heights = IntArray(LevelGenerator.BONUS_W) { f }
+        val design = (n * 7 + n / 10) % BONUS_DESIGNS
+        L.bonusDesign = design
+        fun at(lx: Int) = x0 + lx
+        fun coin(lx: Int, y: Int) { val cx = at(lx); if (lx in 1..28 && y in 1 until 13 && L.t(cx, y) == T.EMPTY) L.coin(cx, y) }
+        fun tile(lx: Int, y: Int, t: Int) { if (lx in 1..28 && y in 1 until 13) L.set(at(lx), y, t) }
+        fun gem(lx: Float, y: Float) = L.spawns.add(Spawn(E.GEM, x0 + lx, y, a = 1f))
+        fun bitmap(rows: List<String>, lx0: Int, yTop: Int) { for ((i, row) in rows.withIndex()) for ((j, c) in row.withIndex()) if (c == '#') coin(lx0 + j, yTop - i) }
+        // terrain heights first (portal zones lx 1..5 and 24..28 stay on the floor)
+        when (design) {
+            1 -> for (lx in 7..22) heights[lx] = when (lx) { 7, 8, 21, 22 -> 4; 9, 10, 19, 20 -> 5; 11, 12, 17, 18 -> 6; else -> 7 }   // pyramid
+            7 -> for (lx in 6..23) heights[lx] = (f + Math.round(2.2 * kotlin.math.sin((lx - 6) / 17.0 * Math.PI * 3.0)).toInt()).coerceIn(1, 6)   // rolling hills
+            9 -> for (lx in intArrayOf(9, 10, 19, 20)) heights[lx] = 6                                                                          // twin pillars
         }
-        for (yy in floor until 13) { L.set(x0, yy, T.STONE); L.set(x0 + LevelGenerator.BONUS_W - 1, yy, T.STONE) }
-        // coin lantern shape
-        for (cx in x0 + 4 until x0 + 24) for (yy in floor + 1..floor + 3) if ((cx + yy) % 2 == 0) L.coin(cx, yy)
-        for (cx in x0 + 8 until x0 + 20) L.coin(cx, floor + 6)
-        // gem pedestal
-        L.set(x0 + 22, floor, T.STONE); L.set(x0 + 22, floor + 1, T.STONE); L.set(x0 + 23, floor, T.STONE); L.set(x0 + 23, floor + 1, T.STONE)
-        L.spawns.add(Spawn(E.GEM, x0 + 23f, floor + 3.2f, a = 1f))
+        for (lx in 0 until LevelGenerator.BONUS_W) {
+            col(at(lx), heights[lx])
+            for (yy in 13 until L.h) L.set(at(lx), yy, T.STONE)
+        }
+        for (yy in f until 13) { L.set(x0, yy, T.STONE); L.set(x0 + LevelGenerator.BONUS_W - 1, yy, T.STONE) }
+        val heart = listOf(".##.##.", "#######", "#######", ".#####.", "..###..", "...#...")
+        val star = listOf("...#...", "..###..", "#######", ".#####.", ".##.##.", ".#...#.")
+        val diamond = listOf("...#...", "..###..", ".#####.", "#######", ".#####.", "..###..", "...#...")
+        when (design) {
+            0 -> { // Lantern Vault: the classic checker block, a coin beam and the gem on a pedestal
+                for (lx in 4 until 24) for (yy in f + 1..f + 3) if ((lx + yy) % 2 == 0) coin(lx, yy)
+                for (lx in 8 until 20) coin(lx, f + 6)
+                tile(22, f, T.STONE); tile(22, f + 1, T.STONE); tile(23, f, T.STONE); tile(23, f + 1, T.STONE)
+                gem(23f, f + 3.2f)
+            }
+            1 -> { // Coin Pyramid: steps you climb, a coin on every step and a rainbow arch over the top
+                for (lx in 6..23) coin(lx, heights[lx])
+                coinArc(at(6), at(23), 9, 3)
+                gem(15f, 9.2f)
+            }
+            2 -> { // Cloud Ladder: one-way clouds zig-zag up, a coin row on each
+                for ((l0, l1, yy) in listOf(Triple(6, 9, 5), Triple(11, 14, 8), Triple(16, 19, 5), Triple(20, 23, 8))) {
+                    for (lx in l0..l1) { tile(lx, yy, T.ONEWAY); coin(lx, yy + 1) }
+                    if (yy == 8) for (lx in l0 + 1 until l1) coin(lx, yy + 3)
+                }
+                for (lx in 6..23 step 2) coin(lx, f)
+                gem(12.5f, 10.4f)
+            }
+            3 -> { // Spring Fountain: two springs shoot you up coin columns to a high stone shelf
+                for (sx in intArrayOf(8, 21)) { L.spawns.add(Spawn(E.SPRING, at(sx) + 0.5f, f.toFloat())); for (yy in 6..12) coin(sx, yy) }
+                for (lx in 12..17) { tile(lx, 8, T.ONEWAY); coin(lx, 9) }
+                // cloud steps too, so the shelf never depends on landing a spring arc
+                for (lx in intArrayOf(10, 11, 18, 19)) tile(lx, 5, T.ONEWAY)
+                for (lx in 12..17) coin(lx, f)
+                gem(15f, 9.4f)
+            }
+            4, 5, 6 -> { // Coin Art: a cloud balcony with a big coin picture above it (heart / star / diamond)
+                for (lx in 7..22) tile(lx, 5, T.ONEWAY)
+                val pic = when (design) { 4 -> heart; 5 -> star; else -> diamond }
+                bitmap(pic, 11, 11)   // top row at y 11: the highest a jump from the balcony reaches
+                for (lx in 6..23 step 2) coin(lx, f)
+                for (lx in intArrayOf(8, 9, 20, 21)) coin(lx, 6)
+                if (design == 4) gem(14.5f, 9.3f) else gem(21.5f, 7.4f)
+            }
+            7 -> { // Rolling Hills: the floor waves, coins ride the waves and the gem sits on the highest hill
+                var top = 6
+                for (lx in 6..23) { coin(lx, heights[lx] + 1); if (heights[lx] >= heights[top]) top = lx; if (heights[lx] <= f - 1) coin(lx, heights[lx]) }
+                coinArc(at(5), at(24), 7, 3)
+                gem(top + 0.5f, heights[top] + 2.4f)
+            }
+            8 -> { // Lantern Lift: a platform rises to a treasure shelf piled with coins
+                L.spawns.add(Spawn(E.MOVER, at(10) + 0.5f, f.toFloat(), a = 0f, b = 6f, c = 1.6f, d = 3f))
+                for (yy in 5..10) coin(10, yy)
+                for (lx in 14..23) tile(lx, 8, T.ONEWAY)
+                for (lx in 15..22) { coin(lx, 9); if (lx % 2 == 1) coin(lx, 10) }
+                for (lx in 14..23 step 2) coin(lx, f)
+                gem(22.5f, 10.4f)
+            }
+            else -> { // Twin Pillars: two stone towers with coin bridges arcing between them
+                coinArc(at(10), at(19), 7, 4)
+                coinArc(at(3), at(9), 7, 3); coinArc(at(20), at(26), 7, 3)
+                for (lx in intArrayOf(9, 10, 19, 20)) coin(lx, 7)
+                for (lx in 11..18) coin(lx, f)
+                gem(14.5f, 9.6f)
+            }
+        }
+        // a sprinkle of extra coins so even the same design differs a little between realms
+        repeat(br.range(2, 4)) { val lx = br.range(6, 23); val yy = heights[lx] + br.range(1, 2); coin(lx, yy) }
         x = x0 + LevelGenerator.BONUS_W
     }
 

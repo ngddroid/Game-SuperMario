@@ -111,8 +111,8 @@ private class OnboardPage(val title: String, val text: String, val image: Int)
 fun OnboardingScreen() {
     val pages = listOf(
         OnboardPage("Meet Rufi!", "The Gloom has swallowed the Sky Lanterns of all ten realms. Help Rufi the red panda leap through every level and light them up again!", R.drawable.rufi_wave),
-        OnboardPage("Easy Controls", "Move with the arrows. Tap JUMP to jump, hold it to jump higher. Tap JUMP again in mid-air for Rufi's Tail Twirl!", R.drawable.rufi_jump_pose),
-        OnboardPage("Collect & Customize", "Grab coins and hidden Star Gems to unlock skins, 50+ animal friends, pets and trails. Clear levels to discover 58 hidden app themes!", R.drawable.skin_wizard),
+        OnboardPage("Easy Controls", "Move with the arrows. Tap JUMP to jump, hold it to jump higher, and tap again in mid-air for a Tail Twirl. Tap the crosshair to fire your blaster!", R.drawable.rufi_jump_pose),
+        OnboardPage("Collect & Customize", "Grab coins and hidden Star Gems for skins, 10 blasters, 50+ animal friends, pets and trails. Clear levels to discover 58 hidden app themes!", R.drawable.skin_wizard),
         OnboardPage("10,000 Levels", "Ten realms, 200 worlds, a boss every 50 levels, and it gets harder every 5 levels. Can you relight them all?", R.drawable.rufi_hero_pose),
     )
     val pager = rememberPagerState { pages.size }
@@ -171,7 +171,7 @@ private fun JumpDemo(onJump: () -> Unit) {
         Box(Modifier.width(220.dp).height(10.dp).background(Color(0xFF5BB04A), CircleShape))
         Spacer(Modifier.height(12.dp))
         Row(horizontalArrangement = Arrangement.spacedBy(14.dp), verticalAlignment = Alignment.CenterVertically) {
-            Icon(R.drawable.ic_back, 44.dp); Icon(R.drawable.ic_play, 44.dp)
+            DemoArrow(-1f); DemoArrow(1f)
             GameButton("JUMP", {
                 onJump(); jumps++
                 AudioBus.play(if (y.value < -10f) "TWIRL" else "JUMP")
@@ -181,5 +181,20 @@ private fun JumpDemo(onJump: () -> Unit) {
                 }
             }, Modifier.width(130.dp).pulse(0.06f), color = ui.accent, dark = ui.accentDark, sound = "")
         }
+    }
+}
+
+/** The same glassy round arrow buttons the game uses, so the demo matches what players will see in levels. */
+@Composable
+private fun DemoArrow(dir: Float) {
+    androidx.compose.foundation.Canvas(Modifier.size(48.dp)) {
+        val r = size.minDimension / 2; val c = center
+        drawCircle(Color(0x33000000), r, c + androidx.compose.ui.geometry.Offset(0f, r * 0.08f))
+        drawCircle(Color(0xFF2A2350).copy(alpha = 0.75f), r, c)
+        drawCircle(Color.White.copy(alpha = 0.85f), r, c, style = androidx.compose.ui.graphics.drawscope.Stroke(r * 0.08f))
+        val p = androidx.compose.ui.graphics.Path().apply {
+            moveTo(c.x + dir * r * 0.42f, c.y); lineTo(c.x - dir * r * 0.26f, c.y - r * 0.45f); lineTo(c.x - dir * r * 0.26f, c.y + r * 0.45f); close()
+        }
+        drawPath(p, Color.White)
     }
 }

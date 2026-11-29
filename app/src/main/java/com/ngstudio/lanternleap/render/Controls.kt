@@ -13,7 +13,7 @@ data class ControlPrefs(
     val leftHanded: Boolean = false,
     val oneThumb: Boolean = false,
     val haptics: Boolean = true,
-    val positions: FloatArray? = null, // custom centres as screen fractions: lx, ly, rx, ry, jx, jy, ax, ay
+    val positions: FloatArray? = null, // custom centres as screen fractions: lx, ly, rx, ry, jx, jy, ax, ay[, fx, fy]
 )
 
 /**
@@ -30,10 +30,11 @@ class TouchControls {
     private val keyBits = AtomicInteger(0)
     private val jumpPresses = AtomicInteger(0)
     private val actionPresses = AtomicInteger(0)
+    private val firePresses = AtomicInteger(0)
     private var lastJumpHeld = false
 
     // layout (pixels, origin top-left as in MotionEvent)
-    var rLeft = FloatArray(3); var rRight = FloatArray(3); var rJump = FloatArray(3); var rAction = FloatArray(3)
+    var rLeft = FloatArray(3); var rRight = FloatArray(3); var rJump = FloatArray(3); var rAction = FloatArray(3); var rFire = FloatArray(3)
 
     fun layout(w: Int, h: Int) {
         screenW = w.toFloat(); screenH = h.toFloat()
@@ -43,22 +44,24 @@ class TouchControls {
         val by = h - m - d / 2
         var lx1 = m + d / 2 + w * 0.01f; var lx2 = lx1 + d * 1.12f
         var jx = w - m - d / 2 - w * 0.01f; var ax = jx - d * 1.05f; val ay = by - d * 0.55f
-        if (p.leftHanded) { lx1 = w - lx1; lx2 = w - lx2; jx = w - jx; ax = w - ax; val t = lx1; lx1 = lx2; lx2 = t }
+        var fx = jx - d * 0.12f; val fy = by - d * 1.28f
+        if (p.leftHanded) { lx1 = w - lx1; lx2 = w - lx2; jx = w - jx; ax = w - ax; fx = w - fx; val t = lx1; lx1 = lx2; lx2 = t }
         rLeft = floatArrayOf(lx1, by, d / 2); rRight = floatArrayOf(lx2, by, d / 2)
-        rJump = floatArrayOf(jx, by, d / 2 * 1.08f); rAction = floatArrayOf(ax, ay, d / 2 * 0.85f)
+        rJump = floatArrayOf(jx, by, d / 2 * 1.08f); rAction = floatArrayOf(ax, ay, d / 2 * 0.85f); rFire = floatArrayOf(fx, fy, d / 2 * 0.85f)
         p.positions?.let { q ->
             rLeft = floatArrayOf(q[0] * w, q[1] * h, d / 2); rRight = floatArrayOf(q[2] * w, q[3] * h, d / 2)
             rJump = floatArrayOf(q[4] * w, q[5] * h, d / 2 * 1.08f); rAction = floatArrayOf(q[6] * w, q[7] * h, d / 2 * 0.85f)
+            if (q.size >= 10) rFire = floatArrayOf(q[8] * w, q[9] * h, d / 2 * 0.85f)   // older 4-button layouts keep the default FIRE spot
         }
     }
 
     private fun hit(x: Float, y: Float): Int {
         val p = prefs
-        if (p.oneThumb) return if ((x > screenW / 2) xor p.leftHanded) BTN_JUMP else if (y < screenH * 0.5f) BTN_ACTION else BTN_BRAKE
+        if (p.oneThumb) return if ((x > screenW / 2) xor p.leftHanded) (if (y < screenH * 0.4f) BTN_FIRE else BTN_JUMP) else if (y < screenH * 0.5f) BTN_ACTION else BTN_BRAKE
         if (p.positions != null) {
             // custom layout: nearest button within a generous radius
             var best = 0; var bd = Float.MAX_VALUE
-            for ((id, r) in listOf(BTN_LEFT to rLeft, BTN_RIGHT to rRight, BTN_JUMP to rJump, BTN_ACTION to rAction)) {
+            for ((id, r) in listOf(BTN_LEFT to rLeft, BTN_RIGHT to rRight, BTN_JUMP to rJump, BTN_ACTION to rAction, BTN_FIRE to rFire)) {
                 val dd = hypot(x - r[0], y - r[1]) / r[2]
                 if (dd < bd) { bd = dd; best = id }
             }
@@ -71,6 +74,7 @@ class TouchControls {
             return if ((x < split) xor p.leftHanded) BTN_LEFT else BTN_RIGHT
         }
         if (hypot(x - rAction[0], y - rAction[1]) < rAction[2] * 1.25f) return BTN_ACTION
+        if (hypot(x - rFire[0], y - rFire[1]) < rFire[2] * 1.3f) return BTN_FIRE
         return BTN_JUMP
     }
 
@@ -82,6 +86,7 @@ class TouchControls {
                 pointerBtn[e.getPointerId(i)] = btn
                 if (btn == BTN_JUMP) jumpPresses.incrementAndGet()
                 if (btn == BTN_ACTION) actionPresses.incrementAndGet()
+                if (btn == BTN_FIRE) firePresses.incrementAndGet()
             }
             MotionEvent.ACTION_MOVE -> {
                 for (i in 0 until e.pointerCount) {
@@ -93,7 +98,7 @@ class TouchControls {
             MotionEvent.ACTION_CANCEL -> pointerBtn.clear()
         }
         var bits = 0
-        for (b in pointerBtn.values) bits = bits or when (b) { BTN_LEFT -> In.LEFT; BTN_RIGHT -> In.RIGHT; BTN_JUMP -> In.JUMP; BTN_ACTION -> In.ACTION; BTN_BRAKE -> In.DOWN; else -> 0 }
+        for (b in pointerBtn.values) bits = bits or when (b) { BTN_LEFT -> In.LEFT; BTN_RIGHT -> In.RIGHT; BTN_JUMP -> In.JUMP; BTN_ACTION -> In.ACTION; BTN_FIRE -> In.FIRE; BTN_BRAKE -> In.DOWN; else -> 0 }
         heldBits.set(bits)
         return true
     }
@@ -106,6 +111,8 @@ class TouchControls {
             KeyEvent.KEYCODE_DPAD_RIGHT, KeyEvent.KEYCODE_D -> In.RIGHT
             KeyEvent.KEYCODE_BUTTON_A, KeyEvent.KEYCODE_SPACE, KeyEvent.KEYCODE_DPAD_UP, KeyEvent.KEYCODE_W -> In.JUMP
             KeyEvent.KEYCODE_BUTTON_B, KeyEvent.KEYCODE_BUTTON_X, KeyEvent.KEYCODE_SHIFT_LEFT, KeyEvent.KEYCODE_J -> In.ACTION
+            KeyEvent.KEYCODE_DPAD_DOWN, KeyEvent.KEYCODE_S -> In.DOWN   // look down
+            KeyEvent.KEYCODE_BUTTON_Y, KeyEvent.KEYCODE_BUTTON_R1, KeyEvent.KEYCODE_BUTTON_R2, KeyEvent.KEYCODE_K, KeyEvent.KEYCODE_L -> In.FIRE
             else -> return false
         }
         if (down) {
@@ -113,6 +120,7 @@ class TouchControls {
             keyBits.updateAndGet { it or bit }
             if (!was && bit == In.JUMP) jumpPresses.incrementAndGet()
             if (!was && bit == In.ACTION) actionPresses.incrementAndGet()
+            if (!was && bit == In.FIRE) firePresses.incrementAndGet()
         } else keyBits.updateAndGet { it and bit.inv() }
         return true
     }
@@ -127,11 +135,15 @@ class TouchControls {
         }
         if (jumpPresses.get() > 0) { jumpPresses.decrementAndGet(); bits = bits or In.JUMP_PRESSED or In.JUMP }
         if (actionPresses.get() > 0) { actionPresses.decrementAndGet(); bits = bits or In.ACTION_PRESSED }
+        if (firePresses.get() > 0) { firePresses.decrementAndGet(); bits = bits or In.FIRE_PRESSED }
         lastJumpHeld = bits and In.JUMP != 0
         return bits
     }
 
-    fun reset() { pointerBtn.clear(); heldBits.set(0); keyBits.set(0); jumpPresses.set(0); actionPresses.set(0) }
+    /** Buttons currently held (In.* bits), for drawing pressed states. */
+    fun heldMask(): Int = heldBits.get() or keyBits.get()
+
+    fun reset() { pointerBtn.clear(); heldBits.set(0); keyBits.set(0); jumpPresses.set(0); actionPresses.set(0); firePresses.set(0) }
 
     /** Draw buttons in screen pixel space (ortho 0..W, 0..H with y up). */
     fun draw(b: Batch, main: Atlas) {
@@ -148,9 +160,10 @@ class TouchControls {
         btn("btn_right", rRight, held and In.RIGHT != 0)
         btn("btn_jump", rJump, held and In.JUMP != 0)
         btn(if (showAction) "btn_throw" else "btn_pound", rAction, held and In.ACTION != 0)
+        btn("btn_throw", rFire, held and In.FIRE != 0)
     }
 
-    companion object { const val BTN_LEFT = 1; const val BTN_RIGHT = 2; const val BTN_JUMP = 3; const val BTN_ACTION = 4; const val BTN_BRAKE = 5 }
+    companion object { const val BTN_LEFT = 1; const val BTN_RIGHT = 2; const val BTN_JUMP = 3; const val BTN_ACTION = 4; const val BTN_BRAKE = 5; const val BTN_FIRE = 6 }
 }
 
 /** Routes hardware keys / gamepad to the active game screen. */

@@ -221,6 +221,23 @@ fun HomeTab() {
                 Spacer(Modifier.width(6.dp))
                 GameText("$worldCleared/50", 13.sp, strokeWidth = 3f)
             }
+            // offline festival (F9): banner + one gift per festival per year
+            val fest = remember { com.ngstudio.lanternleap.data.Festivals.active() }
+            if (fest != null) {
+                var giftTick by remember { mutableStateOf(0) }
+                val canGift = remember(giftTick) { com.ngstudio.lanternleap.data.Festivals.canClaim(fest) }
+                Spacer(Modifier.height(6.dp))
+                Row(Modifier.fillMaxWidth().drawBehind { drawRoundRect(Brush.horizontalGradient(listOf(Color(0xCCB0282E), Color(0xCC5B3FB8))), cornerRadius = CornerRadius(14.dp.toPx())) }
+                    .clickable(enabled = canGift) { if (com.ngstudio.lanternleap.data.Festivals.claim(fest)) { AudioBus.play("PURCHASE"); Toast.show("Festival gift: +5 gems, +300 coins!", R.drawable.ic_gift); giftTick++ } }
+                    .padding(horizontal = 10.dp, vertical = 5.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Icon(R.drawable.ic_gift, 24.dp, if (canGift) Modifier.pulse(0.12f, 700) else Modifier)
+                    Spacer(Modifier.width(6.dp))
+                    Column(Modifier.weight(1f)) {
+                        GameText(fest.name, 14.sp, Color(0xFFFFE45A), strokeWidth = 3f, maxLines = 1, align = TextAlign.Start)
+                        GameText(if (canGift) "Tap for your festival gift!" else fest.blurb, 11.sp, Color.White, strokeWidth = 2.5f, maxLines = 1, align = TextAlign.Start)
+                    }
+                }
+            }
         }
         // side features on soft backplates
         FeatureColumn(Modifier.align(Alignment.CenterStart)) {

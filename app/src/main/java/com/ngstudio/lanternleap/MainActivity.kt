@@ -6,17 +6,27 @@ import android.media.AudioManager
 import android.os.Bundle
 import android.view.KeyEvent
 import android.view.WindowManager
-import androidx.activity.ComponentActivity
-import androidx.activity.compose.setContent
+import android.app.Activity
+import android.view.ViewGroup
+import android.widget.FrameLayout
+import androidx.compose.ui.platform.ComposeView
+import androidx.fragment.app.FragmentActivity
 import androidx.core.splashscreen.SplashScreen.Companion.installSplashScreen
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
 import com.ngstudio.lanternleap.audio.Audio
 import com.ngstudio.lanternleap.render.InputRouter
+import com.ngstudio.lanternleap.godot.Godot3D
 import com.ngstudio.lanternleap.ui.AppRoot
+import org.godotengine.godot.Godot
+import org.godotengine.godot.GodotFragment
+import org.godotengine.godot.GodotHost
+import org.godotengine.godot.plugin.GodotPlugin
 
-class MainActivity : ComponentActivity() {
+class MainActivity : FragmentActivity(), GodotHost {
+    private var godotFragment: GodotFragment? = null
+
     override fun onCreate(savedInstanceState: Bundle?) {
         installSplashScreen()
         super.onCreate(savedInstanceState)
@@ -26,16 +36,52 @@ class MainActivity : ComponentActivity() {
         if (BuildConfig.DEBUG_TOOLS) {
             if (intent.getBooleanExtra("autopilot", false)) com.ngstudio.lanternleap.data.Save.debugAutopilot = true
             intent.getIntExtra("clearTo", 0).takeIf { it > 0 }?.let { com.ngstudio.lanternleap.data.Save.debugClearTo(it) }
+            intent.getStringExtra("festival")?.let { com.ngstudio.lanternleap.data.Save.debugFestival = it }
+            // test-device helpers: grant currency / Power Cores, or equip a blaster (debug builds only)
+            intent.getIntExtra("addCoins", 0).takeIf { it > 0 }?.let { com.ngstudio.lanternleap.data.Save.addCoins(it) }
+            intent.getIntExtra("addGems", 0).takeIf { it > 0 }?.let { com.ngstudio.lanternleap.data.Save.addGems(it) }
+            intent.getIntExtra("addCores", 0).takeIf { it > 0 }?.let { com.ngstudio.lanternleap.data.Save.addCores(it) }
+            intent.getStringExtra("blaster")?.let { id -> com.ngstudio.lanternleap.data.Weapons.all.firstOrNull { it.id == id }?.let { d -> if (!com.ngstudio.lanternleap.data.Save.ownsWeapon(d.id)) com.ngstudio.lanternleap.data.Save.debugGrantWeapon(d.id); com.ngstudio.lanternleap.data.Save.equipWeapon(d.id) } }
             intent.getIntExtra("playLevel", 0).takeIf { it > 0 }?.let { n ->
                 com.ngstudio.lanternleap.data.Save.completeOnboarding()
                 com.ngstudio.lanternleap.ui.Nav.reset(com.ngstudio.lanternleap.ui.Screen.Main)
                 com.ngstudio.lanternleap.ui.Nav.push(com.ngstudio.lanternleap.ui.Screen.Game(com.ngstudio.lanternleap.ui.GameRequest(0, n)))
             }
         }
-        setContent { AppRoot() }
-        // The GL game surface sits behind the window; Compose draws its own backgrounds.
+        // Layering: the Godot 3D view (one engine for the whole process) sits under the Compose UI.
+        // Menus are opaque; the in-game screen is transparent so the 3D world shows through.
+        val root = FrameLayout(this)
+        // Godot only draws; input stays in Kotlin. Blocking focus keeps gamepad / keyboard keys flowing to the
+        // Activity (Godot's render view would otherwise take focus and consume them).
+        val godotBox = FrameLayout(this).apply { id = R.id.godot_container; descendantFocusability = ViewGroup.FOCUS_BLOCK_DESCENDANTS; isFocusable = false }
+        root.addView(godotBox, ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
+        root.addView(ComposeView(this).apply { setContent { AppRoot() } }, ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
+        setContentView(root)
+        // The game surfaces sit behind the window; Compose draws its own backgrounds.
         window.setBackgroundDrawable(null)
+        // Start the 3D engine after the first frames so the app opens instantly; it warms up behind the menus.
+        if (supportFragmentManager.findFragmentById(R.id.godot_container) != null) startGodot()
+        else root.postDelayed({ if (!isFinishing) startGodot() }, 700)
     }
+
+    // ---- embedded Godot engine (3D renderer) ----
+    private fun startGodot() {
+        if (Godot3D.failed) return
+        val existing = supportFragmentManager.findFragmentById(R.id.godot_container) as? GodotFragment
+        if (existing != null) { godotFragment = existing; return }
+        try {
+            val f = GodotFragment()
+            godotFragment = f
+            supportFragmentManager.beginTransaction().replace(R.id.godot_container, f).commitNowAllowingStateLoss()
+        } catch (e: Throwable) { Godot3D.onFailed("fragment: $e") }
+    }
+
+    override fun getActivity(): Activity = this
+    override fun getGodot(): Godot? = godotFragment?.godot
+    override fun getCommandLine(): MutableList<String> = Godot3D.commandLine(this).toMutableList()
+    override fun getHostPlugins(engine: Godot): Set<GodotPlugin> = setOf(Godot3D.createBridge(engine))
+    override fun onGodotForceQuit(instance: Godot) { Godot3D.onFailed("force quit") }
+    override fun onGodotRestartRequested(instance: Godot) { Godot3D.onFailed("restart requested") }
 
     private fun immersive() {
         WindowInsetsControllerCompat(window, window.decorView).apply {

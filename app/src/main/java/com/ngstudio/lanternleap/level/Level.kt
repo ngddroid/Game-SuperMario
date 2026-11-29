@@ -19,6 +19,7 @@ class Level(val number: Int, val w: Int, val h: Int) : CollisionMap {
     var mainEndX = w              // camera clamp for the main path
     var bonusX0 = -1              // bonus room bounds (inclusive start, exclusive end), -1 if none
     var bonusX1 = -1
+    var bonusDesign = 0           // which secret-room layout (0..LevelGenerator.BONUS_DESIGNS-1); the 3D view themes it
     var timeLimit = 300
     var modifiers = info.modifiers
     var wallJump = LevelCatalog.hasWallJump(number)

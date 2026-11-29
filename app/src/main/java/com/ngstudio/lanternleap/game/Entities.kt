@@ -9,6 +9,8 @@ import kotlin.math.sqrt
 
 /** Base for everything that moves. (x, y) = bottom-centre. */
 abstract class Ent(var x: Float, var y: Float) {
+    /** Stable id for renderers that keep one node per entity (the 3D view). */
+    val uid = NEXT_UID.incrementAndGet()
     var prevX = x; var prevY = y
     var w = 0.8f; var h = 0.8f
     var vx = 0f; var vy = 0f
@@ -24,6 +26,7 @@ abstract class Ent(var x: Float, var y: Float) {
     fun overlaps(ox: Float, oy: Float, ow: Float, oh: Float) = x - w / 2 < ox + ow / 2 && x + w / 2 > ox - ow / 2 && y < oy + oh && y + h > oy
     fun overlaps(o: Ent) = overlaps(o.x, o.y, o.w, o.h)
     open fun update(wd: GameWorld, dt: Float) { t += dt }
+    companion object { private val NEXT_UID = java.util.concurrent.atomic.AtomicInteger(0) }
 }
 
 class Enemy(val type: Int, x: Float, y: Float, val speedMul: Float) : Ent(x, y) {
@@ -36,6 +39,13 @@ class Enemy(val type: Int, x: Float, y: Float, val speedMul: Float) : Ent(x, y) 
     var grounded = false
     var flying = type == E.FLITBAT || type == E.WISP || type == E.GLOOMLING
     var interval = 2.4f
+    /** Zapper states: trapped in a bubble (floats up, then pops) / frozen into an ice block you can bounce on. */
+    var bubbled = 0f
+    var frozen = 0f
+    /** Blaster hits left (set from the stage by GameWorld.toughness); stomps ignore it. */
+    var shotHp = 1f
+    var maxShotHp = 1f
+    val disabled get() = bubbled > 0f || frozen > 0f
     val stompable: Boolean get() = when (type) {
         E.SPIKESHELL, E.WISP -> false
         E.GLOOMLING -> solidPhase
@@ -65,6 +75,16 @@ class Enemy(val type: Int, x: Float, y: Float, val speedMul: Float) : Ent(x, y) 
         super.update(wd, dt)
         if (hurtFlash > 0f) hurtFlash -= dt
         if (squashed > 0f) { squashed -= dt; if (squashed <= 0f) dead = true; return }
+        if (bubbled > 0f) {
+            bubbled -= dt; y += 1.25f * dt; x += sin(t * 3f) * 0.35f * dt
+            if (bubbled <= 0f || wd.solidAt(x, y + h + 0.1f)) { bubbled = 0f; wd.killEnemy(this, GameWorld.HOW_ZAP) }
+            return
+        }
+        if (frozen > 0f) {
+            frozen -= dt; vx = 0f
+            if (!flying) gravityMove(wd, dt)
+            return
+        }
         val p = wd.player
         val dx = p.sim.x - x
         when (type) {
@@ -220,11 +240,31 @@ class Projectile(val type: Int, x: Float, y: Float, vx0: Float, vy0: Float) : En
     var bounces = 0
     var kind = 0
     var life = 4f
-    init { vx = vx0; vy = vy0; w = 0.36f; h = 0.36f; if (type == BOSS_SHOT) { w = 0.5f; h = 0.5f } }
+    var life0 = 4f
+    /** Blaster damage per hit. */
+    var dmg = 1f
+    /** Disc: last foe it passed through (it pierces, but hits each foe once per pass). */
+    var hitUid = -1
+    /** Nova: every foe it already hit. */
+    var hits: HashSet<Int>? = null
+    var returning = false
+    init {
+        vx = vx0; vy = vy0; w = 0.36f; h = 0.36f
+        when (type) {
+            BOSS_SHOT -> { w = 0.5f; h = 0.5f }
+            W_BUBBLE -> { w = 0.62f; h = 0.62f }
+            W_DISC -> { w = 0.6f; h = 0.36f }
+            W_NOVA -> { w = 0.8f; h = 0.8f }
+            W_PELLET, W_RAPID -> { w = 0.3f; h = 0.3f }
+            W_POP, W_TWIN, W_FROST, W_THUNDER -> { w = 0.5f; h = 0.3f }
+        }
+    }
+    val isWeapon get() = type in W_FIRST..W_LAST
     override fun update(wd: GameWorld, dt: Float) {
         super.update(wd, dt)
         life -= dt; if (life <= 0f) dead = true
         vy -= gravity * dt
+        if (isWeapon) { weaponMove(wd, dt); return }
         if (type == ACORN) {
             if (wd.moveBodyX(this, vx * dt)) { dead = true; wd.particles.sparkle(x, y + 0.2f, 0xFFFFD23A.toInt(), 6) }
             if (wd.moveBodyY(this, vy * dt)) { if (vy < 0f) { vy = 7.5f; bounces++; if (bounces > 3) dead = true } else vy = 0f }
@@ -234,7 +274,50 @@ class Projectile(val type: Int, x: Float, y: Float, vx0: Float, vy0: Float) : En
         }
         if (y < -2f || x < wd.camX - wd.viewW || x > wd.camX + wd.viewW) dead = true
     }
-    companion object { const val ACORN = 0; const val SEED = 1; const val BOSS_SHOT = 2; const val DRAGON = 3 }
+    private fun weaponMove(wd: GameWorld, dt: Float) {
+        when (type) {
+            W_DISC -> {
+                // boomerang disc: slows, turns, then homes back to Rufi; passes through walls
+                val p = wd.player.sim
+                val age = life0 - life
+                if (!returning && age > life0 * 0.42f) returning = true
+                if (returning) {
+                    val dx = p.x - x; val dy = p.y + 0.6f - y; val d = sqrt(dx * dx + dy * dy).coerceAtLeast(0.05f)
+                    vx += (dx / d * 13f - vx) * dt * 6f; vy += (dy / d * 13f - vy) * dt * 6f
+                    if (d < 0.6f) dead = true
+                } else { vx *= 1f - dt * 1.6f; vy *= 1f - dt * 2f }
+                x += vx * dt; y += vy * dt
+                return
+            }
+            W_ROCKET -> {
+                // seeker rocket: a short straight launch, then it steers to the nearest foe
+                val tgt = wd.nearestFoe(x, y, 9f)
+                if (tgt != null && life0 - life > 0.12f) {
+                    val dx = tgt.first - x; val dy = tgt.second - y; val d = sqrt(dx * dx + dy * dy).coerceAtLeast(0.05f)
+                    vx += (dx / d * 10f - vx) * dt * 5.5f; vy += (dy / d * 10f - vy) * dt * 5.5f
+                }
+                x += vx * dt; y += vy * dt
+                if (wd.solidAt(x, y + h / 2)) { dead = true; wd.particles.poof(x, y + h / 2, 0xFFFFE0B0.toInt(), 5) }
+                return
+            }
+            W_BUBBLE -> { vy = sin(t * 4f) * 0.6f; vx *= 1f - dt * 0.5f }
+        }
+        x += vx * dt; y += vy * dt
+        if (wd.solidAt(x, y + h / 2)) {
+            dead = true
+            wd.particles.sparkle(x, y + h / 2, if (type == W_FROST) 0xFFBFEFFF.toInt() else 0xFFFFE89A.toInt(), 5, 3f)
+            wd.particles.glowPuff(x, y + h / 2, 0xFFFFF0C0.toInt(), 0.45f, 0.12f)
+        }
+        if (y < -2f) dead = true
+    }
+
+    companion object {
+        const val ACORN = 0; const val SEED = 1; const val BOSS_SHOT = 2; const val DRAGON = 3
+        // player blasters (data/Weapons.kt): type = 10 + weapon kind
+        const val W_POP = 10; const val W_TWIN = 11; const val W_PELLET = 12; const val W_RAPID = 13; const val W_BUBBLE = 14
+        const val W_FROST = 15; const val W_DISC = 16; const val W_ROCKET = 17; const val W_THUNDER = 18; const val W_NOVA = 19
+        const val W_FIRST = W_POP; const val W_LAST = W_NOVA
+    }
 }
 
 class Mover(val x0: Float, val y0: Float, val dx: Float, val dy: Float, val speed: Float, val width: Float) : Ent(x0, y0) {

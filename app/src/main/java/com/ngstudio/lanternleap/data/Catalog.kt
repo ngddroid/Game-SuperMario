@@ -67,6 +67,7 @@ object Catalog {
         MissionDef("coins", "Collect %d coins", 150, 120), MissionDef("stomps", "Stomp %d enemies", 20, 120), MissionDef("clears", "Clear %d levels", 3, 150),
         MissionDef("gems", "Find %d Star Gems", 3, 200), MissionDef("stars", "Earn %d stars", 6, 150), MissionDef("crates", "Open %d rune crates", 6, 100),
         MissionDef("endless", "Play Endless Dash %d time", 1, 100), MissionDef("twirls", "Tail-twirl %d times", 25, 100), MissionDef("checkpoints", "Light %d checkpoints", 4, 100),
+        MissionDef("zaps", "Blast %d foes", 15, 120),
     )
 
     class AchDef(val id: String, val title: String, val desc: String, val stat: String, val goal: Long, val gems: Int)
@@ -101,5 +102,8 @@ object Catalog {
         AchDef("endless25k", "Dash Pro", "Score 25,000 in Endless Dash", "endless", 25000, 10),
         AchDef("daily5", "Challenger", "Finish 5 Daily Challenges", "dailies", 5, 5),
         AchDef("twirl500", "Spin Doctor", "Tail-twirl 500 times", "twirls", 500, 5),
+        AchDef("zap100", "Sharp Shooter", "Blast 100 foes", "zaps", 100, 5),
+        AchDef("zap1000", "Blaster Hero", "Blast 1,000 foes", "zaps", 1000, 15),
+        AchDef("arsenal", "Full Arsenal", "Own all 10 blasters", "weapons", 10, 25),
     )
 }

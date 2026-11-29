@@ -75,4 +75,6 @@ object In {
     const val ACTION = 16       // held
     const val ACTION_PRESSED = 32
     const val DOWN = 64
+    const val FIRE = 128         // held (zapper auto-repeats at its fire rate)
+    const val FIRE_PRESSED = 256
 }

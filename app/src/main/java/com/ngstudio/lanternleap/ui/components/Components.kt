@@ -339,8 +339,10 @@ fun Modifier.spinForever(ms: Int = 8000): Modifier {
 }
 
 @Composable
-fun ProgressBar(progress: Float, modifier: Modifier = Modifier, color: Color = ui.primary, height: Dp = 16.dp) {
-    val p by animateFloatAsState(progress.coerceIn(0f, 1f), tween(500), label = "bar")
+fun ProgressBar(progress: Float, modifier: Modifier = Modifier, color: Color = ui.primary, height: Dp = 16.dp, animate: Boolean = true) {
+    // in-game bars update ~10x/s: animating each change would redraw the UI layer every frame over the 3D view
+    val anim by animateFloatAsState(progress.coerceIn(0f, 1f), tween(500), label = "bar")
+    val p = if (animate) anim else progress.coerceIn(0f, 1f)
     Box(modifier.height(height).fillMaxWidth().drawBehind {
         val r = CornerRadius(size.height / 2)
         drawRoundRect(Color(0x55000000), cornerRadius = r)

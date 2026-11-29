@@ -1,0 +1,10 @@
+tools/godot/bin/
+godot/.godot/
+godot/out/
+godot/tools/testdata/
+*.import.tmp
+.DS_Store
+# build outputs (a few older reports are tracked; new ones stay out)
+/build/
+.gradle/
+.idea/

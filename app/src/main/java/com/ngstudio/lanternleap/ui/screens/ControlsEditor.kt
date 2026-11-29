@@ -39,24 +39,25 @@ import kotlin.math.roundToInt
 /** Drag each control button to where your thumbs like it. Saved as fractions of the screen. */
 @Composable
 fun ControlsEditorScreen() {
-    val defaults = floatArrayOf(0.085f, 0.86f, 0.19f, 0.86f, 0.915f, 0.86f, 0.80f, 0.70f)
-    val pos = remember { mutableStateListOf(*(Save.ctlPositions ?: defaults).toTypedArray()) }
+    val defaults = floatArrayOf(0.085f, 0.86f, 0.19f, 0.86f, 0.915f, 0.86f, 0.80f, 0.70f, 0.905f, 0.58f)
+    // older saves have 4 buttons (8 floats): FIRE starts at its default spot
+    val pos = remember { mutableStateListOf(*(Save.ctlPositions?.let { if (it.size >= 10) it else it + defaults.copyOfRange(8, 10) } ?: defaults).toTypedArray()) }
     SkyBackground(hills = true) {
         BoxWithConstraints(Modifier.fillMaxSize()) {
             val wPx = constraints.maxWidth.toFloat(); val hPx = constraints.maxHeight.toFloat()
             val density = LocalDensity.current
             val diameter = with(density) { (hPx * 0.19f * Save.controlScale).toDp() }
-            val icons = listOf(R.drawable.ic_back, R.drawable.ic_play, R.drawable.ic_bolt, R.drawable.ic_star)
+            val icons = listOf(R.drawable.ic_back, R.drawable.ic_play, R.drawable.ic_bolt, R.drawable.ic_star, R.drawable.ic_lantern)
             Column(Modifier.align(Alignment.TopCenter).padding(top = 18.dp), horizontalAlignment = Alignment.CenterHorizontally) {
                 GameText("Drag the buttons where you like them", 24.sp)
                 Row(horizontalArrangement = Arrangement.spacedBy(12.dp), modifier = Modifier.padding(top = 10.dp)) {
-                    GameButton("Reset", { for (i in 0 until 8) pos[i] = defaults[i] }, color = ui.accent, dark = ui.accentDark, height = 44.dp, textSize = 16.sp)
+                    GameButton("Reset", { for (i in defaults.indices) pos[i] = defaults[i] }, color = ui.accent, dark = ui.accentDark, height = 44.dp, textSize = 16.sp)
                     GameButton("Save", { Save.ctlPositions = pos.toFloatArray(); Save.saveSettings(); Toast.show("Controls saved!"); Nav.pop() }, height = 44.dp, textSize = 16.sp)
                     GameButton("Cancel", { Nav.pop() }, color = Color(0xFF9AA6B4), dark = Color(0xFF5A6470), height = 44.dp, textSize = 16.sp, sound = "UI_BACK")
                 }
             }
-            for (k in 0 until 4) {
-                val d = if (k == 3) diameter * 0.85f else diameter
+            for (k in 0 until 5) {
+                val d = if (k >= 3) diameter * 0.85f else diameter
                 val dPx = with(density) { d.toPx() }
                 Box(Modifier.offset { IntOffset((pos[k * 2] * wPx - dPx / 2).roundToInt(), (pos[k * 2 + 1] * hPx - dPx / 2).roundToInt()) }
                     .size(d).alpha(Save.controlOpacity.coerceAtLeast(0.5f))

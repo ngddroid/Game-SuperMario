@@ -118,6 +118,12 @@ fun LevelsTab() {
                     Spacer(Modifier.width(10.dp))
                     GameText(info.worldName, 16.sp, Color(0xFFFFF2C0), strokeWidth = 4f)
                     Spacer(Modifier.weight(1f))
+                    if (Save.hardcoreOpen(world)) {
+                        GameButton(if (Save.hardcoreDone(world)) "Hardcore ✓" else "Hardcore", {
+                            com.ngstudio.lanternleap.ui.Nav.push(com.ngstudio.lanternleap.ui.Screen.Game(com.ngstudio.lanternleap.ui.GameRequest(com.ngstudio.lanternleap.game.Mode.HARDCORE, Save.hardcoreLevel(world))))
+                        }, height = 32.dp, textSize = 13.sp, color = Color(0xFFE5484D), dark = Color(0xFF9A1E2A))
+                        Spacer(Modifier.width(10.dp))
+                    }
                     GameText("Difficulty", 13.sp, strokeWidth = 3f)
                     Spacer(Modifier.width(6.dp))
                     ProgressBar(LevelInfo(world * 50 + 25).difficulty * 0.9f + 0.1f, Modifier.width(90.dp), Color(0xFFFF5A6E), 12.dp)
