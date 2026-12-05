@@ -4,9 +4,20 @@ class_name Enemies
 static func _at(p: Vector3, r := Vector3.ZERO, s := Vector3.ONE) -> Transform3D: return MeshKit.at(p, r, s)
 
 static func _mi(parent: Node3D, k: MeshKit, mat: Material = null) -> MeshInstance3D:
-	var mi := MeshInstance3D.new(); mi.mesh = k.commit(); mi.material_override = mat if mat else Mats.toon
+	var mi := MeshInstance3D.new(); mi.mesh = k.commit(); mi.material_override = mat if mat else Mats.toon_static
 	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	parent.add_child(mi); return mi
+
+static func dyn_mat(n: Node3D, body: Node3D) -> ShaderMaterial:
+	if n.has_meta("dyn_mat"):
+		return n.get_meta("dyn_mat") as ShaderMaterial
+	var m := Mats.make_lit(Mats.toon)
+	n.set_meta("dyn_mat", m)
+	for c in body.find_children("*", "MeshInstance3D", true, false):
+		var mi := c as MeshInstance3D
+		if mi.material_override == Mats.toon_static:
+			mi.material_override = m
+	return m
 
 static func _node(parent: Node3D, name: String, pos := Vector3.ZERO) -> Node3D:
 	var n := Node3D.new(); n.name = name; n.position = pos; parent.add_child(n); return n
@@ -203,8 +214,10 @@ static func make(type: int) -> Node3D:
 			for zs in [-1.0, 1.0]: k.capsule(_at(Vector3(0.08, 0.24, zs * 0.24), Vector3(zs * 0.9, 0, -0.5)), 0.035, 0.12, c, 6)
 			FoeKit.glow_eyes(k, Vector3(0.2, 0.37, 0), 0.08, 0.05, Color("#B8F0FF"))
 			k.ellipsoid(_at(Vector3(0.23, 0.24, 0)), Vector3(0.02, 0.035, 0.03), Color(0.12, 0.04, 0.2), 8, 5)
-			var mi := _mi(body, k, Mats.toon_alpha)
-			mi.set_instance_shader_parameter("tint", Color(1, 1, 1, 0.85))
+			var m := Mats.make_lit(Mats.toon_alpha)
+			m.set_shader_parameter("tint", Color(1, 1, 1, 0.85))
+			_mi(body, k, m)
+			root.set_meta("dyn_mat", m)
 			root.set_meta("type", type)
 			return root
 	_mi(body, k)
@@ -241,9 +254,8 @@ static func update(n: Node3D, type: int, x: float, y: float, facing: float, a: A
 				var armed := int(a[0]) == 1
 				var sp := body.get_node("spark") as Node3D
 				sp.scale = Vector3.ONE * (1.0 + (sin(t * 30.0) * 0.5 if armed else sin(t * 10.0) * 0.2))
-				for c in body.get_children():
-					if c is MeshInstance3D:
-						(c as MeshInstance3D).set_instance_shader_parameter("flash", (0.5 + 0.5 * sin(t * 25.0)) * 0.6 if armed else 0.0)
+				if armed or n.has_meta("dyn_mat"):
+					dyn_mat(n, body).set_shader_parameter("flash", (0.5 + 0.5 * sin(t * 25.0)) * 0.6 if armed else 0.0)
 		2:
 			body.scale = Vector3(1.0 + sin(w * 0.7) * 0.05, 1.0, 1.0)
 		3:
@@ -275,11 +287,9 @@ static func update(n: Node3D, type: int, x: float, y: float, facing: float, a: A
 		10:
 			var solid: float = float(int(a[4]) & 1)
 			body.position.y = sin(t * 2.0 + phase) * 0.08
-			for c in body.get_children():
-				if c is MeshInstance3D: (c as MeshInstance3D).set_instance_shader_parameter("tint", Color(1, 1, 1, 0.85 if solid > 0.5 else 0.25))
-	if type != 9 and type != 10:
-		for c in body.get_children():
-			if c is MeshInstance3D: (c as MeshInstance3D).set_instance_shader_parameter("flash", clampf(hurt * 2.5, 0.0, 0.8))
+			(n.get_meta("dyn_mat") as ShaderMaterial).set_shader_parameter("tint", Color(1, 1, 1, 0.85 if solid > 0.5 else 0.25))
+	if type != 9 and type != 10 and (hurt > 0.0 or n.has_meta("dyn_mat")):
+		dyn_mat(n, body).set_shader_parameter("flash", clampf(hurt * 2.5, 0.0, 0.8))
 
 
 ## A little health bar over a foe once a blaster has hit it (the fraction rides in the status slot).
@@ -295,10 +305,10 @@ static func _hp_bar(n: Node3D, frac: float) -> void:
 			var kb := MeshKit.new(); kb.rbox(MeshKit.at(Vector3.ZERO), Vector3(0.74, 0.13, 0.04), 0.05, MeshKit.glow(Color(0.12, 0.1, 0.18), 0.6)); _bar_bg = kb.commit()
 			var kf := MeshKit.new(); kf.rbox(MeshKit.at(Vector3(0.34, 0, 0)), Vector3(0.68, 0.08, 0.05), 0.035, MeshKit.glow(Color.WHITE, 0.9)); _bar_fill = kf.commit()
 		bar = Node3D.new(); bar.name = "hp"; n.add_child(bar)
-		var bg := MeshInstance3D.new(); bg.mesh = _bar_bg; bg.material_override = Mats.toon; bar.add_child(bg)
-		var fill := MeshInstance3D.new(); fill.name = "fill"; fill.mesh = _bar_fill; fill.material_override = Mats.toon; fill.position = Vector3(-0.34, 0, 0.03); bar.add_child(fill)
+		var bg := MeshInstance3D.new(); bg.mesh = _bar_bg; bg.material_override = Mats.toon_static; bar.add_child(bg)
+		var fill := MeshInstance3D.new(); fill.name = "fill"; fill.mesh = _bar_fill; fill.material_override = Mats.make_lit(Mats.toon); fill.position = Vector3(-0.34, 0, 0.03); bar.add_child(fill)
 		bar.position = Vector3(0, 1.15, 0.5)
 	bar.visible = true
 	var f := bar.get_node("fill") as MeshInstance3D
 	f.scale = Vector3(maxf(frac, 0.04), 1, 1)
-	f.set_instance_shader_parameter("tint", Color(1.0, 0.3, 0.3).lerp(Color(0.45, 1.0, 0.4), frac))
+	(f.material_override as ShaderMaterial).set_shader_parameter("tint", Color(1.0, 0.3, 0.3).lerp(Color(0.45, 1.0, 0.4), frac))

@@ -32,7 +32,7 @@ func build(w: World) -> void:
 	var fc := near.darkened(0.38)   # deep and dark so pits read as chasms, not a green floor
 	if realm == 5: fc = Color(pal["water"]).darkened(0.1)
 	kf.box(_at(Vector3((x0 + x1) * 0.5, floor_y - 0.5, -140.0)), Vector3(x1 - x0 + 300.0, 1.0, 270.0), fc, fc.lightened(0.06))
-	_commit(kf, Mats.toon)
+	_commit(kf, Mats.toon_static)
 	# hill bands
 	var bands := [[-16.0, 2.2, 3.0, near, 1.0], [-30.0, 4.5, 5.0, near.lerp(mid, 0.5), 2.0], [-52.0, 7.5, 8.0, mid, 3.0]]
 	for b in bands:
@@ -41,7 +41,7 @@ func build(w: World) -> void:
 		while cx < x1 + 40.0:
 			var k := MeshKit.new()
 			_hill_strip(k, cx, minf(cx + CH, x1 + 40.0), z, floor_y, base + hb, amp, col, sd)
-			_commit(k, Mats.toon)
+			_commit(k, Mats.toon_static)
 			cx += CH
 	# far ridge + landmarks
 	var kr := MeshKit.new()
@@ -55,11 +55,11 @@ func build(w: World) -> void:
 		if realm == 4: col = far.lightened(0.1)
 		kr.cone(_at(Vector3(x, floor_y, -150.0 - _rng.randf() * 30.0)), 10.0 + _rng.randf() * 6.0, 0.6 if realm != 3 else 6.0, hgt, col, 7, false, col.lerp(Color.WHITE, 0.25 if realm == 4 or realm == 0 else 0.08))
 		if realm == 4 and hgt > 18.0: kr.cone(_at(Vector3(x, floor_y + hgt * 0.72, -150.0)), 3.2, 0.3, hgt * 0.3, Color(1, 1, 1), 7, false)
-	_commit(kr, Mats.toon)
+	_commit(kr, Mats.toon_static)
 	if realm != 2 and realm != 3 and realm != 7 and realm != 9:
 		var kt := MeshKit.new()
 		_tree_line(kt, x0 - 40.0, x1 + 40.0, floor_y, base)
-		_commit(kt, Mats.toon)
+		_commit(kt, Mats.toon_static)
 	_landmarks(x0, x1, floor_y, base)
 	# clouds
 	clouds = Node3D.new(); add_child(clouds)
@@ -73,7 +73,7 @@ func build(w: World) -> void:
 			for j in range(4 + _rng.randi() % 3):
 				kc.ellipsoid(_at(Vector3(x + j * 2.4 - 4.0, y + sin(j * 1.7) * 0.8, z)), Vector3(3.0 - absf(j - 2.5) * 0.4, 1.8, 2.2), cc, 10, 6, 0.0, cc.darkened(0.12))
 			x += 22.0 + _rng.randf() * 18.0
-		var mi := MeshInstance3D.new(); mi.mesh = kc.commit(); mi.material_override = Mats.toon; clouds.add_child(mi)
+		var mi := MeshInstance3D.new(); mi.mesh = kc.commit(); mi.material_override = Mats.toon_static; clouds.add_child(mi)
 	# caves: a rocky ceiling with stalactites over the top of the level
 	if realm == 2:
 		var kk := MeshKit.new()
@@ -84,7 +84,7 @@ func build(w: World) -> void:
 			for j in range(3):
 				kk.cone(_at(Vector3(cx + 1.0 + j * 2.0, top, -2.0 - j * 3.0), Vector3(PI, 0, 0)), 0.6, 0.0, 1.6 + _rng.randf() * 1.8, Color("#4A3E86"), 6, false, Color("#7A6AC8"))
 			cx += 6.0
-		_commit(kk, Mats.toon)
+		_commit(kk, Mats.toon_static)
 
 func _hill_strip(k: MeshKit, xa: float, xb: float, z: float, floor_y: float, hb: float, amp: float, col: Color, sd: float) -> void:
 	var base := k.v.size()
@@ -210,7 +210,7 @@ func _landmarks(x0: float, x1: float, floor_y: float, base: float) -> void:
 				k.torus(_at(p + Vector3(0, 18.0, 3.0), Vector3(PI * 0.5, 0, 0)), 2.2, 0.3, MeshKit.glow(Color("#FFE8A8").lerp(c, 0.4), 0.4), 18, 4)
 				k.torus(_at(p + Vector3(8.0, 26.0, -6.0), Vector3(PI * 0.5, 0, 0.3)), 4.0, 0.8, Color("#B89A5A").lerp(c, 0.5), 16, 4)
 		x += 55.0 + _rng.randf() * 40.0
-	_commit(k, Mats.toon)
+	_commit(k, Mats.toon_static)
 
 func _commit(k: MeshKit, mat: Material) -> void:
 	if k.count() == 0: return

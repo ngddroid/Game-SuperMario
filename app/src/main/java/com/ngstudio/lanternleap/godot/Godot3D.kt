@@ -39,7 +39,11 @@ object Godot3D {
     /** 3D is used when the engine is up and the player didn't pick the Classic 2D renderer. */
     fun use3D(): Boolean = ready && !failed && com.ngstudio.lanternleap.data.Save.graphics != 2
 
-    fun onFailed(why: String) { Log.e(TAG, "Godot unavailable: $why"); failed = true }
+    fun onFailed(why: String) {
+        Log.e(TAG, "Godot unavailable: $why")
+        failed = true
+        com.ngstudio.lanternleap.analytics.Analytics.recordNonFatal(TAG, "Godot unavailable: $why")
+    }
 
     /** Runs [f] (on the calling thread of [onBridgeReady]) once the engine is up, or immediately if it already is. */
     fun whenReady(f: () -> Unit) {

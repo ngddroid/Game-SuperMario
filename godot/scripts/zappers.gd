@@ -106,8 +106,12 @@ static func projectile(type: int) -> Node3D:
 	var key := "shot%d" % type
 	if not _cache.has(key): _cache[key] = _shot(type).commit()
 	var mi := MeshInstance3D.new(); mi.mesh = _cache[key]
-	mi.material_override = Mats.toon_alpha if type == 14 else Mats.toon
-	if type == 14: mi.set_instance_shader_parameter("tint", Color(0.75, 0.93, 1.0, 0.22))
+	if type == 14:
+		var m := Mats.make_lit(Mats.toon_alpha)
+		m.set_shader_parameter("tint", Color(0.75, 0.93, 1.0, 0.22))
+		mi.material_override = m
+	else:
+		mi.material_override = Mats.toon_static
 	spin.add_child(mi)
 	if GLOW.has(type):
 		var g := Fx.glow_sprite(GLOW[type][0], GLOW[type][1]); g.name = "glow"; root.add_child(g)
@@ -178,8 +182,9 @@ static func foe_state(n: Node3D, body: Node3D, frozen: bool, bubbled: bool, t: f
 			var k := MeshKit.new()
 			k.rbox(_at(Vector3(0, 0.45, 0)), Vector3(1.0, 0.95, 0.9), 0.1, Color(0.82, 0.95, 1.0), Color(0.6, 0.8, 1.0))
 			_cache["ice"] = k.commit()
-		ice = MeshInstance3D.new(); ice.name = "ice"; ice.mesh = _cache["ice"]; ice.material_override = Mats.toon_alpha
-		ice.set_instance_shader_parameter("tint", Color(0.85, 0.96, 1.0, 0.42))
+		var im := Mats.make_lit(Mats.toon_alpha)
+		im.set_shader_parameter("tint", Color(0.85, 0.96, 1.0, 0.42))
+		ice = MeshInstance3D.new(); ice.name = "ice"; ice.mesh = _cache["ice"]; ice.material_override = im
 		n.add_child(ice)
 	if bubbled and bub == null:
 		if not _cache.has("bubble"):
@@ -187,8 +192,9 @@ static func foe_state(n: Node3D, body: Node3D, frozen: bool, bubbled: bool, t: f
 			k.sphere(Vector3(0, 0.4, 0), 0.62, Color(0.85, 0.95, 1.0), 18, 12)
 			k.ellipsoid(_at(Vector3(0.2, 0.68, 0.45)), Vector3(0.1, 0.06, 0.03), MeshKit.glow(Color.WHITE, 1.0), 8, 5)
 			_cache["bubble"] = k.commit()
-		bub = MeshInstance3D.new(); bub.name = "bubble"; bub.mesh = _cache["bubble"]; bub.material_override = Mats.toon_alpha
-		bub.set_instance_shader_parameter("tint", Color(0.8, 0.94, 1.0, 0.16))
+		var bm := Mats.make_lit(Mats.toon_alpha)
+		bm.set_shader_parameter("tint", Color(0.8, 0.94, 1.0, 0.16))
+		bub = MeshInstance3D.new(); bub.name = "bubble"; bub.mesh = _cache["bubble"]; bub.material_override = bm
 		n.add_child(bub)
 	if ice: ice.visible = frozen
 	if bub:
@@ -199,9 +205,11 @@ static func foe_state(n: Node3D, body: Node3D, frozen: bool, bubbled: bool, t: f
 		body.position.y = 0.1
 	if frozen and not n.has_meta("tinted"):
 		n.set_meta("tinted", true)
-		for c in body.get_children():
-			if c is MeshInstance3D: (c as MeshInstance3D).set_instance_shader_parameter("tint", Color(0.7, 0.85, 1.0))
+		var m := Enemies.dyn_mat(n, body)
+		var v: Variant = m.get_shader_parameter("tint")
+		m.set_shader_parameter("tint", Color(0.7, 0.85, 1.0, (v as Color).a if v is Color else 1.0))
 	elif not frozen and n.has_meta("tinted"):
 		n.remove_meta("tinted")
-		for c in body.get_children():
-			if c is MeshInstance3D: (c as MeshInstance3D).set_instance_shader_parameter("tint", Color.WHITE)
+		var m := Enemies.dyn_mat(n, body)
+		var v: Variant = m.get_shader_parameter("tint")
+		m.set_shader_parameter("tint", Color(1.0, 1.0, 1.0, (v as Color).a if v is Color else 1.0))

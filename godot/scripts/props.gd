@@ -83,7 +83,7 @@ func build(w: World) -> void:
 		for i in range(xs.size()): mm.set_instance_transform(i, xs[i])
 		var mi := MultiMeshInstance3D.new()
 		mi.multimesh = mm
-		mi.material_override = Mats.foliage if _sways(kind) else Mats.toon
+		mi.material_override = Mats.foliage if _sways(kind) else Mats.toon_static
 		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		add_child(mi)
 

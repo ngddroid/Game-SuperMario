@@ -1,7 +1,7 @@
 // Additive camera-facing glow sprite (coins, lanterns, gems, portals, wisps). Colour = vertex colour * tint.
 shader_type spatial;
 render_mode unshaded, cull_disabled, depth_draw_never, blend_add, fog_disabled;
-instance uniform vec4 tint : source_color = vec4(1.0, 0.8, 0.4, 0.6);
+uniform vec4 tint : source_color = vec4(1.0, 0.8, 0.4, 0.6);
 uniform float falloff = 2.0;
 void vertex() {
 	vec3 center = MODEL_MATRIX[3].xyz;
@@ -11,7 +11,8 @@ void vertex() {
 }
 void fragment() {
 	float r = length(UV * 2.0 - 1.0);
-	float a = pow(max(0.0, 1.0 - r), falloff);
+	float d = max(0.0, 1.0 - r);
+	float a = d > 0.0 ? pow(d, falloff) : 0.0;
 	if (a < 0.003) discard;
 	ALBEDO = tint.rgb * a * tint.a;
 }

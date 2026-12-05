@@ -24,7 +24,7 @@ func _ready() -> void:
 func _warmup() -> void:
 	var cam := Camera3D.new(); cam.position = Vector3(0, 0, 6); add_child(cam); cam.current = true
 	var holder := Node3D.new(); add_child(holder)
-	var mats: Array = [Mats.toon, Mats.toon_alpha, Mats.terrain, Mats.sky, Mats.particle, Mats.particle_add, Mats.water, Mats.lava, Mats.glow, Mats.foliage, Mats.coin]
+	var mats: Array = [Mats.toon, Mats.toon_static, Mats.toon_alpha, Mats.terrain, Mats.sky, Mats.particle, Mats.particle_add, Mats.water, Mats.lava, Mats.glow, Mats.foliage, Mats.coin]
 	for i in range(mats.size()):
 		var mi := MeshInstance3D.new()
 		var k := MeshKit.new(); k.sphere(Vector3.ZERO, 0.5, Color(1, 1, 1, 0.9), 6, 4)
@@ -59,15 +59,15 @@ func _on_command(code: int) -> void:
 			world.set_photo(false)
 		Proto.CMD_SHOWROOM:
 			world.clear(); playing = false
-			if showroom: showroom.queue_free()
+			if showroom: remove_child(showroom); showroom.free(); showroom = null
 			showroom = Showroom.new(); add_child(showroom); showroom.build(bridge)
 			_set_idle(false)
 		Proto.CMD_SHOWROOM_END:
-			if showroom: showroom.queue_free(); showroom = null
+			if showroom: remove_child(showroom); showroom.free(); showroom = null
 			if not playing: _set_idle(true)
 
 func _start() -> void:
-	if showroom: showroom.queue_free(); showroom = null
+	if showroom: remove_child(showroom); showroom.free(); showroom = null
 	var blob: PackedByteArray = bridge.levelBlob()
 	if blob.is_empty(): return
 	var t0 := Time.get_ticks_msec()

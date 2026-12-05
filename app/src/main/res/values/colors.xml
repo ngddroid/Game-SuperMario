@@ -3,4 +3,5 @@
     <color name="splash_bg">#FF3A8FE0</color>
     <color name="window_bg">#FF0F1B3D</color>
     <color name="icon_bg">#FF2C6BD8</color>
+    <color name="notification_accent">#FFFFB84A</color>
 </resources>

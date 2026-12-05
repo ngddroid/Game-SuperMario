@@ -4,7 +4,7 @@ class_name Bosses
 
 static func _at(p: Vector3, r := Vector3.ZERO, s := Vector3.ONE) -> Transform3D: return MeshKit.at(p, r, s)
 static func _mi(parent: Node3D, k: MeshKit, mat: Material = null) -> MeshInstance3D:
-	var mi := MeshInstance3D.new(); mi.mesh = k.commit(); mi.material_override = mat if mat else Mats.toon
+	var mi := MeshInstance3D.new(); mi.mesh = k.commit(); mi.material_override = mat if mat else Mats.toon_static
 	parent.add_child(mi); return mi
 static func _node(parent: Node3D, name: String, pos := Vector3.ZERO) -> Node3D:
 	var n := Node3D.new(); n.name = name; n.position = pos; parent.add_child(n); return n
@@ -186,7 +186,7 @@ static func make(kind: int) -> Node3D:
 	if ak.count() > 0:
 		var m := ak.commit()
 		for arm in [al, ar]:
-			var mi := MeshInstance3D.new(); mi.mesh = m; mi.material_override = Mats.toon; arm.add_child(mi)
+			var mi := MeshInstance3D.new(); mi.mesh = m; mi.material_override = Mats.toon_static; arm.add_child(mi)
 	var sh := Fx.shadow_disc(); sh.scale = Vector3(2.4, 1, 1.8); sh.position.y = 0.03; root.add_child(sh)
 	root.set_meta("kind", kind)
 	return root
@@ -220,5 +220,5 @@ static func update(n: Node3D, x: float, y: float, facing: float, a: Array, t: fl
 	var flash := 0.0
 	if inv > 0.0 and int(t * 20.0) % 2 == 0: flash = 0.6
 	if atk > 0.0: flash = maxf(flash, 0.0)
-	for c in body.find_children("*", "MeshInstance3D", true, false):
-		(c as MeshInstance3D).set_instance_shader_parameter("flash", flash)
+	if flash > 0.0 or n.has_meta("dyn_mat"):
+		Enemies.dyn_mat(n, body).set_shader_parameter("flash", flash)

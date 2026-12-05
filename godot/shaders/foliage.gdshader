@@ -15,7 +15,7 @@ void vertex() {
 	wp = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
 }
 void fragment() {
-	vec3 n = normalize(wn);
+	vec3 n = safe_norm(wn);
 	if (!FRONT_FACING) n = -n;
 	vec3 c = toon_light(COLOR.rgb, n, wp, CAMERA_POSITION_WORLD, 1.0 - COLOR.a);
 	c *= dark_mask(wp);

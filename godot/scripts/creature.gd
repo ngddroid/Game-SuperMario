@@ -49,7 +49,7 @@ var _held_kind := -1
 func build(lk: Dictionary, ghost := false) -> void:
 	look = lk
 	is_ghost = ghost
-	mat = Mats.toon_alpha if ghost else Mats.toon
+	mat = Mats.make_lit(Mats.toon_alpha if ghost else Mats.toon)
 	spec = CharSpec.resolve(lk)
 	prof = Species.profile(spec)
 	lift = float(prof.get("leg_len", 0.17)) - 0.17
@@ -70,7 +70,7 @@ func build(lk: Dictionary, ghost := false) -> void:
 		scarf_mesh = ImmediateMesh.new()
 		scarf = MeshInstance3D.new()
 		scarf.mesh = scarf_mesh
-		scarf.material_override = Mats.toon
+		scarf.material_override = mat
 		scarf.top_level = true
 		scarf.extra_cull_margin = 64.0
 		add_child(scarf)
@@ -79,7 +79,7 @@ func build(lk: Dictionary, ghost := false) -> void:
 		aura.top_level = true
 		add_child(aura)
 	if ghost:
-		for p in parts: p.set_instance_shader_parameter("tint", Color(0.6, 0.85, 1.0, 0.32))
+		mat.set_shader_parameter("tint", Color(0.6, 0.85, 1.0, 0.32))
 
 # ------------------------------------------------------------------ model
 func _mi(parent: Node3D, kit: MeshKit, pos := Vector3.ZERO) -> MeshInstance3D:
@@ -269,7 +269,7 @@ func apply(s: PackedFloat32Array, o: int, time: float) -> void:
 		aura.visible = a > 0.01
 		aura.global_position = Vector3(px, py + 0.6 * vs, 0.3)
 		aura.scale = Vector3.ONE * (2.2 + gf * 2.0)
-		aura.set_instance_shader_parameter("tint", Color(col.r, col.g, col.b, a))
+		(aura.material_override as ShaderMaterial).set_shader_parameter("tint", Color(col.r, col.g, col.b, a))
 	_update_scarf(s, o, vs)
 	if not is_ghost and o == Proto.PLAYER: _update_held(s, front_is_r)
 
@@ -287,7 +287,7 @@ func _update_held(s: PackedFloat32Array, front_is_r: bool) -> void:
 		for a in [arm_l, arm_r]:
 			var mi := MeshInstance3D.new()
 			mi.mesh = Zappers.model(kind)
-			mi.material_override = Mats.toon
+			mi.material_override = mat
 			mi.position = Vector3(0.03, py, 0)
 			mi.scale = Vector3.ONE * 1.75
 			var fl := Fx.glow_sprite(Color(col.r, col.g, col.b, 0.9), 0.55)
@@ -321,9 +321,8 @@ func _arm(n: Node3D, ang: float, zs: float) -> void:
 
 func _tint(c: Color, flash: float) -> void:
 	_tint_t = 1.0 if (c != Color.WHITE or flash > 0.0) else 0.0
-	for p in parts:
-		p.set_instance_shader_parameter("tint", c)
-		p.set_instance_shader_parameter("flash", flash)
+	mat.set_shader_parameter("tint", c)
+	mat.set_shader_parameter("flash", flash)
 
 func _set_eye(id: int) -> void:
 	if id == _last_eye: return

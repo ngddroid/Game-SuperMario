@@ -29,7 +29,7 @@ float star(vec2 p, float n, float sharp) {
 	float a = atan(p.y, p.x);
 	float r = length(p);
 	float s = 0.5 + 0.5 * cos(a * n);
-	return smoothstep(0.5, 0.44, r / mix(0.45, 1.0, pow(s, sharp)));
+	return smoothstep(0.5, 0.44, r / mix(0.45, 1.0, s > 0.0 ? pow(s, sharp) : 0.0));
 }
 
 void fragment() {
@@ -41,7 +41,7 @@ void fragment() {
 	if (k < 0.5) { a = smoothstep(1.0, 0.35, r) * 0.85; c *= 0.92 + 0.1 * (1.0 - r); }            // dust
 	else if (k < 1.5) { a = star(p, 4.0, 3.0) + smoothstep(0.5, 0.0, r) * 0.6; }                  // sparkle
 	else if (k < 2.5) { a = smoothstep(0.08, 0.0, abs(r - 0.82)) * 0.95; }                         // ring
-	else if (k < 3.5) { a = pow(max(0.0, 1.0 - r), 2.2); }                                         // glow
+	else if (k < 3.5) { float d = max(0.0, 1.0 - r); a = d > 0.0 ? pow(d, 2.2) : 0.0; }                                         // glow
 	else if (k < 4.5) { a = smoothstep(1.0, 0.25, r) * 0.8; }                                      // smoke
 	else if (k < 5.5) { vec2 q = abs(p); a = step(max(q.x, q.y * 1.2), 0.75); c *= 0.85 + 0.3 * step(p.y, 0.0); } // chunk
 	else if (k < 6.5) { vec2 q = abs(p); a = step(q.x, 0.55) * step(q.y, 0.95); }                  // confetti
@@ -49,7 +49,7 @@ void fragment() {
 	else if (k < 8.5) { a = smoothstep(1.0, 0.55, r); }                                            // snow
 	else if (k < 9.5) { a = smoothstep(1.0, 0.0, abs(p.x)) * 0.7; }                                // rain
 	else if (k < 10.5) { a = smoothstep(0.12, 0.0, abs(r - 0.8)) + smoothstep(0.35, 0.0, length(p - vec2(-0.3, 0.35))) * 0.8; } // bubble
-	else if (k < 11.5) { a = pow(max(0.0, 1.0 - r), 1.6); }                                        // ember
+	else if (k < 11.5) { float d = max(0.0, 1.0 - r); a = d > 0.0 ? pow(d, 1.6) : 0.0; }                                        // ember
 	else if (k < 12.5) { a = star(p, 5.0, 2.0); }                                                  // star
 	else if (k < 13.5) { a = step(length(vec2(p.x * 1.15, p.y)), 0.9); c = mix(vec3(1.0, 0.82, 0.25), vec3(1.0, 0.95, 0.55), step(0.0, p.y + p.x * 0.3)); } // coin pop
 	else { a = smoothstep(1.0, 0.0, abs(p.x)) * smoothstep(1.0, 0.3, abs(p.y)); }                   // streak

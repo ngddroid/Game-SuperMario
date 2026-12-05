@@ -33,7 +33,7 @@ func build(b: Object) -> void:
 		var a := PI * (1.05 + 0.9 * float(i) / 8.0)   # an arc behind the stage only
 		var p := Vector3(cos(a) * 3.0 + 0.6, -0.1, sin(a) * 1.4 - 1.6)
 		k.sphere(p + Vector3(0, 0.25, 0), 0.34, Color("#5DBE4A").lerp(Color("#3E8F4E"), float(i % 3) / 3.0), 10, 7)
-	var mi := MeshInstance3D.new(); mi.mesh = k.commit(); mi.material_override = Mats.toon; stage.add_child(mi)
+	var mi := MeshInstance3D.new(); mi.mesh = k.commit(); mi.material_override = Mats.toon_static; stage.add_child(mi)
 	for i in range(6):
 		var fk := MeshKit.new(); PropArt.build(fk, "flower%d" % (i % 3), 0)
 		var f := MeshInstance3D.new(); f.mesh = fk.commit(); f.material_override = Mats.foliage
@@ -43,8 +43,9 @@ func build(b: Object) -> void:
 	var back := Fx.glow_sprite(Color(1.0, 0.95, 0.75, 0.5), 3.2); back.position = Vector3(0, 0.8, -0.8); stage.add_child(back)
 
 func _rebuild(d: Dictionary) -> void:
-	if cr: cr.queue_free()
-	if pet: pet.queue_free(); pet = null
+	if cr: stage.remove_child(cr); cr.free(); cr = null
+	if pet: stage.remove_child(pet); pet.free(); pet = null
+	Mats.clear_extra()
 	cr = Creature.new(); stage.add_child(cr)
 	cr.build(d["look"])
 	var pk := int(d.get("pet", 0))

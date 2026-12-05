@@ -124,6 +124,6 @@ func _commit(k: MeshKit) -> void:
 	if k.count() == 0: return
 	var mi := MeshInstance3D.new()
 	mi.mesh = k.commit()
-	mi.material_override = Mats.toon
+	mi.material_override = Mats.toon_static
 	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	add_child(mi)

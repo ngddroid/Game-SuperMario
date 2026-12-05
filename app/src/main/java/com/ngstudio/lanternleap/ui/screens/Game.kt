@@ -140,17 +140,21 @@ fun GameScreen(req: GameRequest) {
                     val w = world()
                     when (req.mode) {
                         Mode.CAMPAIGN -> { if (r.completed) {
-                            reward = Save.applyResult(r, extras(w)); result = r
+                            val rw = Save.applyResult(r, extras(w)); reward = rw; result = r
+                            com.ngstudio.lanternleap.analytics.Analytics.levelEnd(r.level, req.mode, true, r.stars, rw.coins, r.timeUsed, r.deaths, r.zaps, rw.firstClear)
+                            com.ngstudio.lanternleap.analytics.Analytics.syncPlayerState(Save.clearedCount(), Save.nextLevel(), Save.coins, Save.gems, Save.graphics, com.ngstudio.lanternleap.godot.Godot3D.failed, Save.skin, Save.weapon)
                             com.ngstudio.lanternleap.level.LevelCache.prefetch(r.level + 1)
                             w?.let { gw -> val data = gw.ghostRec.copyOf(gw.ghostLen); Thread { com.ngstudio.lanternleap.data.Ghosts.saveIfBetter(r.level, r.timeUsed, data, data.size) }.start() }
+                        } else {
+                            com.ngstudio.lanternleap.analytics.Analytics.levelEnd(r.level, req.mode, false, 0, r.coins, r.timeUsed, r.deaths, r.zaps, false)
                         } }
-                        Mode.DAILY -> { val g = Save.applyDaily(r.completed, r.coins, extras(w)); reward = Save.Reward(r.coins, g, false, 0, 0); result = r }
-                        Mode.HARDCORE -> { reward = Save.applyHardcore((req.level - 1) / LevelCatalog.LEVELS_PER_WORLD, r.completed, r.coins); result = r; if (!r.completed) AudioBus.jingle?.invoke("FAIL") }
+                        Mode.DAILY -> { val g = Save.applyDaily(r.completed, r.coins, extras(w)); reward = Save.Reward(r.coins, g, false, 0, 0); result = r; com.ngstudio.lanternleap.analytics.Analytics.levelEnd(r.level, req.mode, r.completed, r.stars, r.coins, r.timeUsed, r.deaths, r.zaps, g > 0) }
+                        Mode.HARDCORE -> { val rw = Save.applyHardcore((req.level - 1) / LevelCatalog.LEVELS_PER_WORLD, r.completed, r.coins); reward = rw; result = r; com.ngstudio.lanternleap.analytics.Analytics.levelEnd(r.level, req.mode, r.completed, r.stars, rw.coins, r.timeUsed, r.deaths, r.zaps, rw.firstClear); if (!r.completed) AudioBus.jingle?.invoke("FAIL") }
                         Mode.ENDLESS -> {
                             if (r.completed) {
                                 Save.addCoins(r.coins)
                                 Nav.replace(Screen.Game(GameRequest(Mode.ENDLESS, (req.level + 18).coerceAtMost(LevelCatalog.TOTAL_LEVELS), endlessStage = req.endlessStage + 1, carryScore = r.score, carryHearts = r.heartsLeft, salt = req.salt + 1)))
-                            } else { Save.applyEndless(r.score, r.coins, extras(w)); result = r; AudioBus.jingle?.invoke("FAIL") }
+                            } else { Save.applyEndless(r.score, r.coins, extras(w)); result = r; com.ngstudio.lanternleap.analytics.Analytics.levelEnd(r.level, req.mode, false, 0, r.coins, r.timeUsed, r.deaths, r.zaps, false); AudioBus.jingle?.invoke("FAIL") }
                         }
                     }
                 }
@@ -159,8 +163,8 @@ fun GameScreen(req: GameRequest) {
                 main.post {
                     when (e) {
                         GameWorld.EVT_WIN -> AudioBus.jingle?.invoke("VICTORY")
-                        GameWorld.EVT_BOSS_START -> { AudioBus.jingle?.invoke("BOSS_INTRO"); AudioBus.music?.invoke("BOSS"); bossCard = LevelInfo(req.level).realm.bossName }
-                        GameWorld.EVT_BOSS_DEFEATED -> { banner = "Boss defeated!" }
+                        GameWorld.EVT_BOSS_START -> { AudioBus.jingle?.invoke("BOSS_INTRO"); AudioBus.music?.invoke("BOSS"); val bn = LevelInfo(req.level).realm.bossName; bossCard = bn; com.ngstudio.lanternleap.analytics.Analytics.bossEvent(req.level, bn, false) }
+                        GameWorld.EVT_BOSS_DEFEATED -> { banner = "Boss defeated!"; com.ngstudio.lanternleap.analytics.Analytics.bossEvent(req.level, LevelInfo(req.level).realm.bossName, true) }
                         GameWorld.EVT_COMET_START -> AudioBus.comet?.invoke(true)
                         GameWorld.EVT_COMET_END -> AudioBus.comet?.invoke(false)
                         GameWorld.EVT_TIME_WARN -> { AudioBus.tempoBoost?.invoke(true); banner = "Hurry up!" }
@@ -175,6 +179,7 @@ fun GameScreen(req: GameRequest) {
 
     // generate the level off the main thread, then start it
     LaunchedEffect(req) {
+        com.ngstudio.lanternleap.analytics.Analytics.levelStart(req.level, req.mode, LevelInfo(req.level).world, Save.graphics)
         var ghost: FloatArray? = null
         val t0 = System.nanoTime()
         val lvl = withContext(Dispatchers.Default) {

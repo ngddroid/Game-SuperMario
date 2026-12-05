@@ -56,7 +56,11 @@ import com.ngstudio.lanternleap.ui.theme.UiTheme
 import com.ngstudio.lanternleap.ui.theme.ui
 
 private fun buy(key: String, cur: Currency, price: Int, name: String): Boolean {
-    if (Save.spend(cur, price)) { Save.grant(key); AudioBus.play("PURCHASE"); Toast.show("$name unlocked!", R.drawable.ic_gift); return true }
+    if (Save.spend(cur, price)) {
+        Save.grant(key); AudioBus.play("PURCHASE"); Toast.show("$name unlocked!", R.drawable.ic_gift)
+        com.ngstudio.lanternleap.analytics.Analytics.purchase(key.substringBefore(':'), key, cur.name, price)
+        return true
+    }
     AudioBus.play("DENIED"); Toast.show(if (cur == Currency.COINS) "Not enough coins" else "Not enough gems", if (cur == Currency.COINS) R.drawable.ic_coin else R.drawable.ic_gem); return false
 }
 

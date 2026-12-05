@@ -1,5 +1,6 @@
 package com.ngstudio.lanternleap.ui.components
 
+import androidx.activity.compose.BackHandler
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.RepeatMode
@@ -69,8 +70,6 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.compose.ui.window.Dialog
-import androidx.compose.ui.window.DialogProperties
 import androidx.compose.material3.Text
 import com.ngstudio.lanternleap.R
 import com.ngstudio.lanternleap.ui.theme.AudioBus
@@ -298,20 +297,77 @@ fun CappedFontScale(content: @Composable () -> Unit) {
     androidx.compose.runtime.CompositionLocalProvider(LocalDensity provides androidx.compose.ui.unit.Density(d.density, d.fontScale.coerceIn(0.85f, 1.15f)), content = content)
 }
 
-/** Modal game dialog with a pop-in animation and dimmed backdrop. */
+object DialogHost {
+    class Entry(
+        val id: Long,
+        onDismiss: () -> Unit,
+        dismissible: Boolean,
+        content: @Composable BoxScope.() -> Unit,
+    ) {
+        var onDismiss by androidx.compose.runtime.mutableStateOf(onDismiss)
+        var dismissible by androidx.compose.runtime.mutableStateOf(dismissible)
+        var content by androidx.compose.runtime.mutableStateOf(content)
+    }
+
+    val entries = androidx.compose.runtime.mutableStateListOf<Entry>()
+    private var nextId = 0L
+
+    fun nextId(): Long = ++nextId
+}
+
+/**
+ * In-window modal game dialog with pop-in animation and dimmed backdrop.
+ * Rendered inside AppRoot's single ComposeView window so opening/closing dialogs
+ * never creates secondary Android Dialog windows over the Godot SurfaceView.
+ */
 @Composable
 fun GameDialog(onDismiss: () -> Unit, dismissible: Boolean = true, content: @Composable BoxScope.() -> Unit) {
-    Dialog(onDismissRequest = { if (dismissible) onDismiss() }, properties = DialogProperties(dismissOnBackPress = dismissible, dismissOnClickOutside = dismissible, usePlatformDefaultWidth = false)) {
-        var shown by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(false) }
-        androidx.compose.runtime.LaunchedEffect(Unit) { shown = true; AudioBus.play("UI_OPEN") }
-        androidx.compose.runtime.DisposableEffect(Unit) { RewardFx.dialogDepth.intValue++; onDispose { RewardFx.dialogDepth.intValue-- } }
-        val s by animateFloatAsState(if (shown) 1f else 0.6f, spring(0.55f, Spring.StiffnessMediumLow), label = "dlg")
-        Box(Modifier.fillMaxSize().background(Color(0x99060818)).clickable(MutableInteractionSource(), null, enabled = dismissible) { onDismiss() }, contentAlignment = Alignment.Center) {
-            val maxH = androidx.compose.ui.platform.LocalConfiguration.current.screenHeightDp.dp - 16.dp
-            Box(Modifier.graphicsLayer { scaleX = s; scaleY = s; alpha = ((s - 0.6f) / 0.4f).coerceIn(0f, 1f) }
-                .heightIn(max = maxH).verticalScroll(androidx.compose.foundation.rememberScrollState())
-                .clickable(MutableInteractionSource(), null) {}) { CappedFontScale { Box(content = content) } }
-            RewardFxLayer(inDialog = true)
+    val entry = remember { DialogHost.Entry(DialogHost.nextId(), onDismiss, dismissible, content) }
+    entry.onDismiss = onDismiss
+    entry.dismissible = dismissible
+    entry.content = content
+    androidx.compose.runtime.DisposableEffect(entry) {
+        DialogHost.entries += entry
+        RewardFx.dialogDepth.intValue++
+        AudioBus.play("UI_OPEN")
+        onDispose {
+            DialogHost.entries -= entry
+            RewardFx.dialogDepth.intValue--
+        }
+    }
+}
+
+@Composable
+fun DialogHostLayer() {
+    val list = DialogHost.entries.toList()
+    if (list.isEmpty()) return
+    val top = list.last()
+    BackHandler(enabled = true) { if (top.dismissible) top.onDismiss() }
+    val backdrop = ui.ink.copy(alpha = 0.66f)
+    for (entry in list) {
+        androidx.compose.runtime.key(entry.id) {
+            var shown by remember { androidx.compose.runtime.mutableStateOf(false) }
+            androidx.compose.runtime.LaunchedEffect(Unit) { shown = true }
+            val s by animateFloatAsState(if (shown) 1f else 0.6f, spring(0.55f, Spring.StiffnessMediumLow), label = "dlg")
+            Box(
+                Modifier
+                    .fillMaxSize()
+                    .background(backdrop)
+                    .clickable(MutableInteractionSource(), null) { if (entry.dismissible) entry.onDismiss() },
+                contentAlignment = Alignment.Center,
+            ) {
+                val maxH = androidx.compose.ui.platform.LocalConfiguration.current.screenHeightDp.dp - 16.dp
+                Box(
+                    Modifier
+                        .graphicsLayer { scaleX = s; scaleY = s; alpha = ((s - 0.6f) / 0.4f).coerceIn(0f, 1f) }
+                        .heightIn(max = maxH)
+                        .verticalScroll(androidx.compose.foundation.rememberScrollState())
+                        .clickable(MutableInteractionSource(), null) {},
+                ) {
+                    CappedFontScale { Box(content = entry.content) }
+                }
+                if (entry === top) RewardFxLayer(inDialog = true)
+            }
         }
     }
 }

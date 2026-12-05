@@ -188,10 +188,24 @@ fun Dock() {
 
 @Composable
 fun HomeTab() {
+    val ctx = androidx.compose.ui.platform.LocalContext.current
     var showDaily by remember { mutableStateOf(false) }
     var showSpin by remember { mutableStateOf(false) }
     var showMissions by remember { mutableStateOf(false) }
-    LaunchedEffect(Unit) { Save.refreshMissions(); if (Save.canClaimDaily() && !Save.dailyPopupShown) { Save.dailyPopupShown = true; showDaily = true } }
+    LaunchedEffect(Unit) {
+        Save.refreshMissions()
+        if (Save.canClaimDaily() && !Save.dailyPopupShown) { Save.dailyPopupShown = true; showDaily = true }
+        val notifs = com.ngstudio.lanternleap.notifications.Notifications
+        if (Save.notificationsEnabled && !notifs.hasPermission(ctx) && !notifs.wasPermissionPrompted(ctx)) {
+            (ctx as? com.ngstudio.lanternleap.MainActivity)?.requestNotificationPermissionIfNeeded()
+        }
+    }
+    LaunchedEffect(com.ngstudio.lanternleap.notifications.Notifications.pendingOpenDaily) {
+        if (com.ngstudio.lanternleap.notifications.Notifications.pendingOpenDaily) {
+            com.ngstudio.lanternleap.notifications.Notifications.pendingOpenDaily = false
+            showDaily = true
+        }
+    }
     LaunchedEffect(Save.progressVersion) { com.ngstudio.lanternleap.level.LevelCache.prefetch(Save.nextLevel()) }
     val next = remember(Save.progressVersion, Save.lastLevelPlayed) { Save.nextLevel() }
     val info = LevelInfo(next)

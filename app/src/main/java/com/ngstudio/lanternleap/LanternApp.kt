@@ -18,6 +18,18 @@ class LanternApp : Application() {
     override fun onCreate() {
         super.onCreate()
         Save.init(this)
+        com.ngstudio.lanternleap.analytics.Analytics.init(this)
+        com.ngstudio.lanternleap.analytics.Analytics.syncPlayerState(
+            clearedCount = Save.clearedCount(),
+            nextLevel = Save.nextLevel(),
+            coins = Save.coins,
+            gems = Save.gems,
+            graphicsMode = Save.graphics,
+            godotFailed = com.ngstudio.lanternleap.godot.Godot3D.failed,
+            skin = Save.skin,
+            weapon = Save.weapon,
+        )
+        com.ngstudio.lanternleap.notifications.Notifications.init(this)
         com.ngstudio.lanternleap.godot.PhotoMode.appContext = this
         com.ngstudio.lanternleap.level.LevelCache.warmUp()
         Audio.init(this)

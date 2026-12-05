@@ -1,24 +1,32 @@
 package com.ngstudio.lanternleap
 
+import android.Manifest
+import android.app.Activity
+import android.content.Intent
 import android.media.AudioAttributes
 import android.media.AudioFocusRequest
 import android.media.AudioManager
+import android.os.Build
 import android.os.Bundle
 import android.view.KeyEvent
-import android.view.WindowManager
-import android.app.Activity
 import android.view.ViewGroup
+import android.view.WindowManager
 import android.widget.FrameLayout
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.ui.platform.ComposeView
-import androidx.fragment.app.FragmentActivity
 import androidx.core.splashscreen.SplashScreen.Companion.installSplashScreen
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
+import androidx.fragment.app.FragmentActivity
+import com.ngstudio.lanternleap.analytics.Analytics
 import com.ngstudio.lanternleap.audio.Audio
-import com.ngstudio.lanternleap.render.InputRouter
+import com.ngstudio.lanternleap.data.Save
 import com.ngstudio.lanternleap.godot.Godot3D
+import com.ngstudio.lanternleap.notifications.Notifications
+import com.ngstudio.lanternleap.render.InputRouter
 import com.ngstudio.lanternleap.ui.AppRoot
+import com.ngstudio.lanternleap.update.InAppUpdateManager
 import org.godotengine.godot.Godot
 import org.godotengine.godot.GodotFragment
 import org.godotengine.godot.GodotHost
@@ -26,10 +34,29 @@ import org.godotengine.godot.plugin.GodotPlugin
 
 class MainActivity : FragmentActivity(), GodotHost {
     private var godotFragment: GodotFragment? = null
+    private val inAppUpdate = InAppUpdateManager(this)
+    private val notifPermissionLauncher =
+        registerForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+            Analytics.notificationEvent("permission", "push", if (granted) "granted" else "denied")
+            if (granted) {
+                Save.notificationsEnabled = true
+                Save.saveSettings()
+                Notifications.scheduleReminders(this)
+            }
+        }
+
+    fun requestNotificationPermissionIfNeeded() {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU && !Notifications.hasPermission(this)) {
+            Notifications.markPermissionPrompted(this)
+            notifPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+        }
+    }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         installSplashScreen()
         super.onCreate(savedInstanceState)
+        inAppUpdate.onCreate()
+        Notifications.handleLaunchIntent(intent)
         WindowCompat.setDecorFitsSystemWindows(window, false)
         window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
         immersive()
@@ -119,8 +146,16 @@ class MainActivity : FragmentActivity(), GodotHost {
         // split screen: quieten the music while the other app is focused
         if (isInMultiWindowMode && !focusDucked) Audio.onFocusChange(lost = false, duck = !hasFocus)
     }
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        Notifications.handleLaunchIntent(intent)
+    }
+
     override fun onPause() { super.onPause(); Audio.onPause(); abandonAudioFocus() }
-    override fun onResume() { super.onResume(); requestAudioFocus(); Audio.onResume(); immersive() }
+    override fun onResume() { super.onResume(); inAppUpdate.onResume(); requestAudioFocus(); Audio.onResume(); immersive() }
+    override fun onStop() { super.onStop(); Notifications.scheduleReminders(this) }
+    override fun onDestroy() { inAppUpdate.onDestroy(); super.onDestroy() }
 
     override fun onKeyDown(keyCode: Int, event: KeyEvent?): Boolean = InputRouter.controls?.onKey(keyCode, true) == true || super.onKeyDown(keyCode, event)
     override fun onKeyUp(keyCode: Int, event: KeyEvent?): Boolean = InputRouter.controls?.onKey(keyCode, false) == true || super.onKeyUp(keyCode, event)

@@ -40,8 +40,10 @@ func _ready() -> void:
 
 func clear() -> void:
 	for c in get_children():
-		c.queue_free()
+		remove_child(c)
+		c.free()
 	dyn.clear(); coin_slot.clear(); coin_xf.clear()
+	Mats.clear_extra()
 	built = false
 	player = null; ghost = null; pet = null
 
@@ -206,7 +208,7 @@ func _build_tiles() -> void:
 				mm.set_instance_transform(i, xs[i])
 			var mmi := MultiMeshInstance3D.new()
 			mmi.multimesh = mm
-			mmi.material_override = Mats.toon
+			mmi.material_override = Mats.toon_static
 			add_child(mmi)
 
 func _tile_mesh(t: int, variant: int) -> ArrayMesh:
@@ -220,7 +222,7 @@ func _make_dyn(k: int, t: int) -> void:
 	if t == Proto.T_EMPTY: return
 	var mi := MeshInstance3D.new()
 	mi.mesh = _tile_mesh(t, 0)
-	mi.material_override = Mats.toon
+	mi.material_override = Mats.toon_static
 	var x := k % w; var y := k / w
 	mi.position = Vector3(x + 0.5, y, 0)
 	mi.set_meta("base", mi.position)
@@ -235,7 +237,9 @@ func _make_dyn(k: int, t: int) -> void:
 func _on_tile(k: int, t: int) -> void:
 	if dyn.has(k):
 		var old: MeshInstance3D = dyn[k]
-		old.queue_free(); dyn.erase(k)
+		dyn.erase(k)
+		if old.get_parent(): old.get_parent().remove_child(old)
+		old.free()
 	tiles[k] = t
 	if t == Proto.T_CRATE_USED or t == Proto.T_CRATE or t == Proto.T_BRICK or t == Proto.T_CRUMBLE:
 		_make_dyn(k, t)
@@ -359,7 +363,7 @@ func apply(s: PackedFloat32Array, pa: PackedFloat32Array, pb: PackedFloat32Array
 		shadow.position = Vector3(px, ly + 0.04, 0.0)
 		var sc := clampf(1.0 - hgt * 0.07, 0.35, 1.0) * s[Proto.PLAYER + 3]
 		shadow.scale = Vector3(sc, 1, sc)
-		shadow.set_instance_shader_parameter("strength", clampf(1.0 - hgt * 0.06, 0.25, 1.0))
+		(shadow.material_override as ShaderMaterial).set_shader_parameter("strength", clampf(1.0 - hgt * 0.06, 0.25, 1.0))
 	else:
 		shadow.visible = false
 	if ghost:

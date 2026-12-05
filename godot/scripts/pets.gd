@@ -4,7 +4,7 @@ class_name Pets
 static func _at(p: Vector3, r := Vector3.ZERO, s := Vector3.ONE) -> Transform3D: return MeshKit.at(p, r, s)
 
 static func _mi(parent: Node3D, k: MeshKit) -> MeshInstance3D:
-	var mi := MeshInstance3D.new(); mi.mesh = k.commit(); mi.material_override = Mats.toon; parent.add_child(mi); return mi
+	var mi := MeshInstance3D.new(); mi.mesh = k.commit(); mi.material_override = Mats.toon_static; parent.add_child(mi); return mi
 
 static func make(kind: int) -> Node3D:
 	var root := Node3D.new()
@@ -55,8 +55,9 @@ static func _wing(n: Node3D, col: Color, zs: float) -> void:
 	k.blade(_at(Vector3.ZERO, Vector3(zs * -1.3, 0, 0)), 0.2, 0.12, col, col.lightened(0.2), 4)
 	var mi := _mi(n, k)
 	if col.v > 0.8:
-		mi.material_override = Mats.toon_alpha
-		mi.set_instance_shader_parameter("tint", Color(1, 1, 1, 0.55))
+		var m := Mats.make_lit(Mats.toon_alpha)
+		m.set_shader_parameter("tint", Color(1, 1, 1, 0.55))
+		mi.material_override = m
 
 static func apply(p: Node3D, x: float, y: float, facing: float, t: float) -> void:
 	p.position = Vector3(x, y, 0.35)

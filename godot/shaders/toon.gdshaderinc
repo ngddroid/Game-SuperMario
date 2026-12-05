@@ -14,15 +14,20 @@ uniform float edge_dark = 0.30;
 uniform vec3 dark_center = vec3(0.0);
 uniform float dark_radius = 0.0;
 
+vec3 safe_norm(vec3 v) {
+	float l = length(v);
+	return l > 0.0001 ? v / l : vec3(0.0, 1.0, 0.0);
+}
+
 vec3 toon_light(vec3 base, vec3 n, vec3 wp, vec3 cam, float emissive) {
-	float ndl = dot(n, normalize(sun_dir));
+	float ndl = dot(n, safe_norm(sun_dir));
 	float lt = smoothstep(-0.12, 0.38, ndl);
 	vec3 light = mix(fill_col, key_col, lt);
 	float sky = n.y * 0.5 + 0.5;
 	vec3 c = base * (light + 0.08 * sky);
-	vec3 v = normalize(cam - wp);
+	vec3 v = safe_norm(cam - wp);
 	float fres = 1.0 - clamp(dot(n, v), 0.0, 1.0);
-	c += rim_col * pow(fres, 3.0) * rim_amt * (0.3 + 0.7 * lt);
+	c += rim_col * (fres * fres * fres) * rim_amt * (0.3 + 0.7 * lt);
 	c *= 1.0 - edge_dark * smoothstep(0.6, 0.96, fres);
 	c = mix(c, base * 1.3 + vec3(0.12), emissive);
 	return c;

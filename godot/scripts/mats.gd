@@ -2,6 +2,7 @@ class_name Mats
 ## Shared materials (one resource per look, so every mesh batches state and realm lighting is set once).
 
 static var toon: ShaderMaterial
+static var toon_static: ShaderMaterial
 static var toon_alpha: ShaderMaterial
 static var terrain: ShaderMaterial
 static var sky: ShaderMaterial
@@ -51,6 +52,7 @@ static func init() -> void:
 	if _ready: return
 	_ready = true
 	toon = _m("res://shaders/toon.gdshader")
+	toon_static = _m("res://shaders/toon_static.gdshader")
 	toon_alpha = _m("res://shaders/toon_alpha.gdshader")
 	toon_alpha.render_priority = 1
 	terrain = _m("res://shaders/terrain.gdshader")
@@ -80,7 +82,16 @@ static func _m(path: String) -> ShaderMaterial:
 static var extra_lit: Array = []
 
 static func lit_mats() -> Array:
-	return [toon, toon_alpha, terrain, foliage, coin, lava, water] + extra_lit
+	return [toon, toon_static, toon_alpha, terrain, foliage, coin, lava, water] + extra_lit
+
+static func clear_extra() -> void:
+	extra_lit.clear()
+
+static func make_lit(base: ShaderMaterial) -> ShaderMaterial:
+	init()
+	var m := base.duplicate() as ShaderMaterial
+	if not extra_lit.has(m): extra_lit.append(m)
+	return m
 
 ## Late-created lit materials (ambient life) join realm lighting and the darkness pool, starting from the current state.
 static func register_lit(m: ShaderMaterial) -> void:

@@ -38,21 +38,23 @@ static func glow_sprite(col: Color, size: float) -> MeshInstance3D:
 	var mi := MeshInstance3D.new()
 	var q := QuadMesh.new(); q.size = Vector2(1, 1)
 	mi.mesh = q
-	mi.material_override = Mats.glow
+	var m := Mats.glow.duplicate() as ShaderMaterial
+	m.set_shader_parameter("tint", col)
+	mi.material_override = m
 	mi.scale = Vector3.ONE * size
-	mi.set_instance_shader_parameter("tint", col)
 	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	return mi
 
-static var _shadow_mat: ShaderMaterial
+static var _shadow_shader: Shader
 static func shadow_disc() -> MeshInstance3D:
-	if _shadow_mat == null:
-		_shadow_mat = ShaderMaterial.new()
-		_shadow_mat.shader = load("res://shaders/shadow.gdshader")
-		_shadow_mat.render_priority = 1
+	if _shadow_shader == null:
+		_shadow_shader = load("res://shaders/shadow.gdshader")
+	var m := ShaderMaterial.new()
+	m.shader = _shadow_shader
+	m.render_priority = 1
 	var mi := MeshInstance3D.new()
 	var p := PlaneMesh.new(); p.size = Vector2(1.05, 0.9)
 	mi.mesh = p
-	mi.material_override = _shadow_mat
+	mi.material_override = m
 	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	return mi

@@ -24,7 +24,7 @@ void vertex() {
 }
 
 void fragment() {
-	vec3 n = normalize(wn);
+	vec3 n = safe_norm(wn);
 	vec3 base = COLOR.rgb;
 	float mat = COLOR.a;
 	float em = 0.0;

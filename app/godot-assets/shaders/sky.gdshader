@@ -31,7 +31,8 @@ void fragment() {
 		c = mix(c, mix(bottom_col, top_col, t), cut * disc);
 	} else {
 		float ang = atan(d.y, d.x);
-		float rays = pow(max(0.0, sin(ang * 9.0 + TIME * 0.05)), 8.0) * exp(-r * 3.5) * 0.12;
+		float sr = max(0.0, sin(ang * 9.0 + TIME * 0.05));
+		float rays = (sr > 0.0 ? pow(sr, 8.0) : 0.0) * exp(-r * 3.5) * 0.12;
 		c += sun_col * rays;
 	}
 	if (stars > 0.0) {
@@ -47,7 +48,8 @@ void fragment() {
 	}
 	if (aurora > 0.0) {
 		float band = sin(uv.x * 6.0 + TIME * 0.2 + sin(uv.x * 13.0 + TIME * 0.3)) * 0.06 + 0.72;
-		float a = exp(-pow((uv.y - band) * 14.0, 2.0)) * aurora;
+		float ab = (uv.y - band) * 14.0;
+		float a = exp(-(ab * ab)) * aurora;
 		c += mix(vec3(0.3, 1.0, 0.7), vec3(0.6, 0.4, 1.0), uv.x) * a * 0.45;
 	}
 	ALBEDO = c;

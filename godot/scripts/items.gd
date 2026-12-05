@@ -10,7 +10,7 @@ static func _mesh_node(parent: Node3D, key: String, pos := Vector3.ZERO) -> Mesh
 	if not _cache.has(key): _cache[key] = _build(key).commit()
 	var mi := MeshInstance3D.new()
 	mi.mesh = _cache[key]
-	mi.material_override = Mats.toon
+	mi.material_override = Mats.toon_static
 	mi.position = pos
 	parent.add_child(mi)
 	return mi
@@ -56,7 +56,7 @@ static func mover(width: float, realm: int) -> Node3D:
 	var w := maxf(width, 1.0)
 	var key := "mover_%d_%d" % [int(round(w * 10.0)), realm]
 	if not _cache.has(key): _cache[key] = _mover_kit(w, realm).commit()
-	var mi := MeshInstance3D.new(); mi.mesh = _cache[key]; mi.material_override = Mats.toon
+	var mi := MeshInstance3D.new(); mi.mesh = _cache[key]; mi.material_override = Mats.toon_static
 	mi.position = Vector3(0, -0.36, 0)
 	root.add_child(mi)
 	return root

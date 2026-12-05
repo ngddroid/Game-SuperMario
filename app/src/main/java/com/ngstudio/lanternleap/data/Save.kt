@@ -54,6 +54,7 @@ object Save {
     var music by mutableStateOf(0.8f)
     var sfx by mutableStateOf(0.9f)
     var vibration by mutableStateOf(true)
+    var notificationsEnabled by mutableStateOf(true)
     var controlScale by mutableStateOf(1f)
     var controlOpacity by mutableStateOf(0.55f)
     var leftHanded by mutableStateOf(false)
@@ -91,12 +92,19 @@ object Save {
 
     class MissionState(val id: String, val progress: Int, val claimed: Boolean)
 
+    private var initialized = false
+
+    fun initIfNeeded(ctx: Context) {
+        if (!initialized) init(ctx)
+    }
+
     fun init(ctx: Context) {
-        prefs = ctx.getSharedPreferences("lantern_save", Context.MODE_PRIVATE)
-        val dir = File(ctx.filesDir, "save").apply { mkdirs() }
+        prefs = ctx.applicationContext.getSharedPreferences("lantern_save", Context.MODE_PRIVATE)
+        val dir = File(ctx.applicationContext.filesDir, "save").apply { mkdirs() }
         progressFile = AtomicFile(File(dir, "progress.bin"))
-        Ghosts.init(ctx)
+        Ghosts.init(ctx.applicationContext)
         loadPrefs(); loadProgress(); refreshMissions()
+        initialized = true
     }
 
     private fun loadPrefs() {
@@ -108,7 +116,7 @@ object Save {
         boosters = decodeMap(p.getString("boosters", "")!!).mapValues { it.value.toInt() }
         upgrades = decodeMap(p.getString("upgrades", "")!!).mapValues { it.value.toInt() }
         adUnlocked = p.getStringSet("adUnlocked", emptySet())!!.mapNotNull { it.toIntOrNull() }.toSet()
-        music = p.getFloat("music", 0.8f); sfx = p.getFloat("sfx", 0.9f); vibration = p.getBoolean("vibration", true)
+        music = p.getFloat("music", 0.8f); sfx = p.getFloat("sfx", 0.9f); vibration = p.getBoolean("vibration", true); notificationsEnabled = p.getBoolean("notificationsEnabled", true)
         controlScale = p.getFloat("ctlScale", 1f); controlOpacity = p.getFloat("ctlOpacity", 0.55f); leftHanded = p.getBoolean("leftHanded", false)
         oneThumb = p.getBoolean("oneThumb", false); ctlPositions = p.getString("ctlPos", "")!!.split(',').mapNotNull { it.toFloatOrNull() }.takeIf { it.size == 8 || it.size == 10 }?.toFloatArray(); reduceMotion = p.getBoolean("reduceMotion", false); assist = p.getBoolean("assist", false); showFps = p.getBoolean("showFps", false); graphics = p.getInt("graphics", 0); hapticStrength = p.getFloat("hapStr", 0.8f); gfxChecked = p.getBoolean("gfxChecked", false)
         lastDailyDay = p.getLong("lastDaily", 0); dailyStreak = p.getInt("streak", 0); lastSpinDay = p.getLong("lastSpin", 0)
@@ -125,7 +133,7 @@ object Save {
     }
 
     fun saveSettings() {
-        prefs.edit().putFloat("music", music).putFloat("sfx", sfx).putBoolean("vibration", vibration).putFloat("ctlScale", controlScale)
+        prefs.edit().putFloat("music", music).putFloat("sfx", sfx).putBoolean("vibration", vibration).putBoolean("notificationsEnabled", notificationsEnabled).putFloat("ctlScale", controlScale)
             .putFloat("ctlOpacity", controlOpacity).putBoolean("leftHanded", leftHanded).putBoolean("oneThumb", oneThumb)
             .putBoolean("reduceMotion", reduceMotion).putBoolean("assist", assist).putBoolean("showFps", showFps).putInt("graphics", graphics).putFloat("hapStr", hapticStrength).putBoolean("gfxChecked", gfxChecked)
             .putString("ctlPos", ctlPositions?.joinToString(",") ?: "").apply()
@@ -214,7 +222,9 @@ object Save {
     fun weaponsOwned() = Weapons.all.count { ownsWeapon(it.id) }
     fun buyWeapon(d: WeaponDef): Boolean {
         if (ownsWeapon(d.id) || !weaponUnlocked(d) || !spend(d.currency, d.price)) return false
-        owned = owned + "weapon:${d.id}"; weapon = d.id; setStat("weapons", weaponsOwned().toLong()); saveMeta(); return true
+        owned = owned + "weapon:${d.id}"; weapon = d.id; setStat("weapons", weaponsOwned().toLong()); saveMeta()
+        com.ngstudio.lanternleap.analytics.Analytics.weaponAction("buy", d.id, 1)
+        return true
     }
     /** Cost of the next level: (coins or gems, amount) for Lv2-3, cores for Lv4-5, null at max. */
     fun weaponUpgradeCost(d: WeaponDef): Pair<Boolean, Int>? {
@@ -225,7 +235,10 @@ object Save {
         if (!ownsWeapon(d.id)) return false
         val (usesCores, cost) = weaponUpgradeCost(d) ?: return false
         if (usesCores) { if (cores < cost) return false; cores -= cost } else if (!spend(d.currency, cost)) return false
-        upgrades = upgrades + ("w_${d.id}" to weaponLevel(d.id)); saveMeta(); return true
+        val newLvl = weaponLevel(d.id) + 1
+        upgrades = upgrades + ("w_${d.id}" to weaponLevel(d.id)); saveMeta()
+        com.ngstudio.lanternleap.analytics.Analytics.weaponAction("upgrade", d.id, newLvl)
+        return true
     }
     fun addCores(n: Int) { cores += n; bump("coresEarned", n.toLong()); saveMeta() }
     fun debugGrantWeapon(id: String) { owned = owned + "weapon:$id"; saveMeta() }
@@ -237,7 +250,7 @@ object Save {
     fun useBooster(id: String): Boolean { val c = boosterCount(id); if (c <= 0) return false; boosters = boosters + (id to c - 1); saveMeta(); return true }
     fun upgradeLevel(id: String) = upgrades[id] ?: 0
     fun setUpgrade(id: String, lvl: Int) { upgrades = upgrades + (id to lvl); saveMeta() }
-    fun completeOnboarding() { onboardingDone = true; saveMeta() }
+    fun completeOnboarding() { onboardingDone = true; saveMeta(); com.ngstudio.lanternleap.analytics.Analytics.onboardingCompleted() }
 
     // ------------------------------------------------------------------ stats, missions, achievements
     fun stat(k: String) = stats[k] ?: 0L
@@ -266,7 +279,9 @@ object Save {
         val def = Catalog.missionPool.first { it.id == id }
         if (m.claimed || m.progress < def.goal) return 0
         missions = missions.map { if (it.id == id) MissionState(id, it.progress, true) else it }
-        coins += def.reward; saveMeta(); return def.reward
+        coins += def.reward; saveMeta()
+        com.ngstudio.lanternleap.analytics.Analytics.missionClaimed(id, def.reward)
+        return def.reward
     }
 
     fun achievementProgress(a: Catalog.AchDef): Long = when (a.stat) {
@@ -277,7 +292,9 @@ object Save {
     }
     fun claimAchievement(a: Catalog.AchDef): Boolean {
         if (a.id in achievementsClaimed || achievementProgress(a) < a.goal) return false
-        achievementsClaimed = achievementsClaimed + a.id; gems += a.gems; saveMeta(); return true
+        achievementsClaimed = achievementsClaimed + a.id; gems += a.gems; saveMeta()
+        com.ngstudio.lanternleap.analytics.Analytics.achievementClaimed(a.id, a.gems)
+        return true
     }
     fun claimableAchievements() = Catalog.achievements.count { it.id !in achievementsClaimed && achievementProgress(it) >= it.goal }
 
@@ -291,7 +308,9 @@ object Save {
         lastDailyDay = today(); setStat("streak", dailyStreak.toLong())
         val (type, amt) = Catalog.daily[idx]
         when (type) { 0 -> coins += amt; 1 -> gems += amt; else -> addBooster(Catalog.boosters[amt].id) }
-        saveMeta(); return type to amt
+        saveMeta()
+        com.ngstudio.lanternleap.analytics.Analytics.dailyClaimed(dailyStreak, type, amt)
+        return type to amt
     }
     fun canSpin() = lastSpinDay != today()
     fun spinNow(): Int {
@@ -301,7 +320,9 @@ object Save {
         for ((i, s) in Catalog.spin.withIndex()) { r -= s.weight; if (r < 0) { idx = i; break } }
         val p = Catalog.spin[idx]
         when (p.type) { 0 -> coins += p.amount; 1 -> gems += p.amount; else -> addBooster(if (p.amount == 0) "shield" else "magnet") }
-        lastSpinDay = today(); saveMeta(); return idx
+        lastSpinDay = today(); saveMeta()
+        com.ngstudio.lanternleap.analytics.Analytics.luckySpin(p.type, p.amount)
+        return idx
     }
     fun dailyChallengeAvailable() = dailyChallengeDay != today()
 

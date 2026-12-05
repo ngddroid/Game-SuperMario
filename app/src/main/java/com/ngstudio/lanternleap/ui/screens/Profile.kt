@@ -206,6 +206,21 @@ fun SettingsScreen() {
                     BodyText("80% game speed for a relaxed run.", 11.sp, ui.textDim)
                     SettingRow(R.drawable.ic_shield, "Reduce motion") { GameSwitch(Save.reduceMotion) { Save.reduceMotion = it; Save.saveSettings() } }
                     BodyText("Softer screen shake.", 11.sp, ui.textDim)
+                    SettingRow(R.drawable.ic_lantern, "Notifications") {
+                        GameSwitch(Save.notificationsEnabled) { enabled ->
+                            Save.notificationsEnabled = enabled
+                            Save.saveSettings()
+                            if (enabled) {
+                                (ctx as? com.ngstudio.lanternleap.MainActivity)?.requestNotificationPermissionIfNeeded()
+                                com.ngstudio.lanternleap.notifications.Notifications.scheduleReminders(ctx)
+                                Toast.show("Reminders enabled")
+                            } else {
+                                com.ngstudio.lanternleap.notifications.Notifications.cancelReminders(ctx)
+                                Toast.show("Reminders turned off")
+                            }
+                        }
+                    }
+                    BodyText("Daily rewards, challenges, and game updates.", 11.sp, ui.textDim)
                     SettingRow(R.drawable.ic_star, "Graphics") {
                         Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                             for ((i, label) in listOf("High", "Balanced", "Classic").withIndex()) {
@@ -233,6 +248,38 @@ fun SettingsScreen() {
                 }
                 }
                 if (BuildConfig.DEBUG_TOOLS) Panel(Modifier.fillMaxWidth(), title = "Debug") {
+                    val token = com.ngstudio.lanternleap.notifications.Notifications.fcmToken
+                    BodyText(if (token != null) "FCM Token: ${token.take(24)}…${token.takeLast(12)}" else "FCM Token: fetching…", 12.sp, ui.textDim)
+                    Spacer(Modifier.height(6.dp))
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        GameButton("Copy FCM Token", {
+                            val t = com.ngstudio.lanternleap.notifications.Notifications.fcmToken
+                            if (t != null) {
+                                val cm = ctx.getSystemService(android.content.ClipboardManager::class.java)
+                                cm?.setPrimaryClip(android.content.ClipData.newPlainText("FCM Token", t))
+                                Toast.show("FCM token copied")
+                            } else {
+                                com.ngstudio.lanternleap.notifications.Notifications.fetchFcmToken(ctx)
+                                Toast.show("Refreshing FCM token…")
+                            }
+                        }, Modifier.weight(1f), height = 40.dp, textSize = 14.sp, color = ui.accent, dark = ui.accentDark)
+                        GameButton("Test local notification", {
+                            (ctx as? com.ngstudio.lanternleap.MainActivity)?.requestNotificationPermissionIfNeeded()
+                            com.ngstudio.lanternleap.notifications.Notifications.showTestLocalNotification(ctx)
+                            Toast.show("Local notification sent")
+                        }, Modifier.weight(1f), height = 40.dp, textSize = 14.sp)
+                    }
+                    Spacer(Modifier.height(6.dp))
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        GameButton("Test Crashlytics error", {
+                            com.ngstudio.lanternleap.analytics.Analytics.recordNonFatal("DebugTools", "Manual test non-fatal error")
+                            Toast.show("Non-fatal logged")
+                        }, Modifier.weight(1f), height = 40.dp, textSize = 14.sp)
+                        GameButton("Test Crashlytics crash", {
+                            com.ngstudio.lanternleap.analytics.Analytics.triggerTestCrash()
+                        }, Modifier.weight(1f), height = 40.dp, textSize = 14.sp, color = ui.danger, dark = ui.dangerDark)
+                    }
+                    Spacer(Modifier.height(6.dp))
                     GameButton("+10,000 coins", { Save.addCoins(10000) }, Modifier.fillMaxWidth(), height = 40.dp, textSize = 15.sp)
                     Spacer(Modifier.height(6.dp))
                     GameButton("+100 gems", { Save.addGems(100) }, Modifier.fillMaxWidth(), height = 40.dp, textSize = 15.sp)
@@ -276,7 +323,7 @@ fun LegalScreen(terms: Boolean) {
                         settings.allowContentAccess = false
                         webViewClient = WebViewClient()
                         setBackgroundColor(0xFFFFF7E6.toInt())
-                        loadUrl(if (terms) "file:///android_asset/legal/terms.html" else "file:///android_asset/legal/privacy.html")
+                        loadUrl(if (terms) "file:///android_asset/legal/terms_conditions.html" else "file:///android_asset/legal/privacy_policy.html")
                     }
                 }, modifier = Modifier.fillMaxSize())
             }

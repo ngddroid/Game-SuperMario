@@ -1,3 +1,8 @@
 <resources>
     <string name="app_name">Lantern Leap</string>
+    <string name="default_notification_channel_id" translatable="false">lantern_push</string>
+    <string name="notif_channel_push">Updates &amp; Events</string>
+    <string name="notif_channel_push_desc">News, seasonal festivals, and special rewards from Lantern Leap</string>
+    <string name="notif_channel_reminders">Daily Reminders</string>
+    <string name="notif_channel_reminders_desc">Reminders for daily rewards, lucky spins, and challenges</string>
 </resources>

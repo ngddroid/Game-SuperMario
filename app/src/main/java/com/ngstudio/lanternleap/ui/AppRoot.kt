@@ -11,8 +11,10 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
@@ -25,7 +27,14 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.ngstudio.lanternleap.R
@@ -47,6 +56,7 @@ import com.ngstudio.lanternleap.ui.screens.SplashScreen
 import com.ngstudio.lanternleap.ui.theme.AudioBus
 import com.ngstudio.lanternleap.ui.theme.LocalUi
 import com.ngstudio.lanternleap.ui.theme.UiTheme
+import com.ngstudio.lanternleap.ui.theme.ui
 import kotlinx.coroutines.delay
 
 class GameRequest(
@@ -105,13 +115,42 @@ fun AppRoot() {
             BackHandler(enabled = Nav.stack.size > 1 && cur !is Screen.Game) { AudioBus.back(); Nav.pop() }
             BackHandler(enabled = cur == Screen.Main && Nav.tab != 0) { AudioBus.back(); Nav.tab = 0 }
             var confirmExit by androidx.compose.runtime.remember { mutableStateOf(false) }
-            BackHandler(enabled = cur == Screen.Main && Nav.tab == 0 && Nav.stack.size == 1) { AudioBus.back(); confirmExit = true }
+            BackHandler(enabled = (cur == Screen.Main && Nav.tab == 0 || cur == Screen.Onboarding) && Nav.stack.size == 1) { AudioBus.back(); confirmExit = true }
             if (confirmExit) ExitDialog({ confirmExit = false })
             // music follows the screen
-            LaunchedEffect(cur) { if (cur == Screen.Main || cur == Screen.Settings || cur is Screen.Legal || cur == Screen.Onboarding) AudioBus.music?.invoke("MENU") }
+            LaunchedEffect(cur, Nav.tab) {
+                if (cur == Screen.Main || cur == Screen.Settings || cur is Screen.Legal || cur == Screen.Onboarding) AudioBus.music?.invoke("MENU")
+                val screenName = when (cur) {
+                    Screen.Splash -> "Splash"
+                    Screen.Onboarding -> "Onboarding"
+                    Screen.Main -> listOf("Home", "Levels", "Store", "Profile").getOrElse(Nav.tab) { "Main" }
+                    Screen.Settings -> "Settings"
+                    Screen.ControlsEditor -> "ControlsEditor"
+                    Screen.Showroom -> "Showroom"
+                    is Screen.Legal -> if (cur.terms) "Terms" else "Privacy"
+                    is Screen.Game -> "Game"
+                }
+                com.ngstudio.lanternleap.analytics.Analytics.logScreen(screenName)
+            }
             com.ngstudio.lanternleap.ui.components.RewardFxLayer()
+            com.ngstudio.lanternleap.ui.components.DialogHostLayer()
             ToastHost(Modifier.align(Alignment.BottomCenter).padding(bottom = 76.dp))
+            if (com.ngstudio.lanternleap.update.InAppUpdateManager.updateDownloaded) UpdateReadyDialog()
             DebugAdOverlay()
+        }
+    }
+}
+
+@Composable
+private fun UpdateReadyDialog() {
+    com.ngstudio.lanternleap.ui.components.GameDialog({ com.ngstudio.lanternleap.update.InAppUpdateManager.dismissDownloadedPrompt() }) {
+        Panel(Modifier.width(440.dp), title = "Update ready!") {
+            BodyText("A new version of Lantern Leap has finished downloading. Restart to apply the update.", 15.sp, align = androidx.compose.ui.text.style.TextAlign.Center, modifier = Modifier.padding(6.dp))
+            Spacer(Modifier.height(10.dp))
+            androidx.compose.foundation.layout.Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                GameButton("Later", { com.ngstudio.lanternleap.update.InAppUpdateManager.dismissDownloadedPrompt() }, Modifier.weight(1f), color = Color(0xFF9AA6B4), dark = Color(0xFF5A6470), sound = "UI_BACK")
+                GameButton("Restart", { com.ngstudio.lanternleap.update.InAppUpdateManager.completeUpdate() }, Modifier.weight(1.3f))
+            }
         }
     }
 }
@@ -119,13 +158,84 @@ fun AppRoot() {
 @Composable
 private fun ExitDialog(onStay: () -> Unit) {
     val act = androidx.compose.ui.platform.LocalContext.current as? android.app.Activity
+    val th = ui
+    val preview = if (Save.onboardingDone) Save.characterPreview() else R.drawable.rufi_wave
     com.ngstudio.lanternleap.ui.components.GameDialog(onStay) {
-        Panel(Modifier.width(420.dp), title = "Leave already?") {
-            BodyText("Rufi will wait for you at the next lantern!", 16.sp, align = androidx.compose.ui.text.style.TextAlign.Center, modifier = Modifier.padding(6.dp))
+        Panel(Modifier.width(460.dp), title = "Leave already?") {
+            Row(
+                Modifier.fillMaxWidth().padding(vertical = 4.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(14.dp),
+            ) {
+                Box(
+                    Modifier
+                        .height(104.dp)
+                        .width(104.dp)
+                        .drawBehind {
+                            val r = CornerRadius(20.dp.toPx())
+                            drawRoundRect(
+                                Brush.verticalGradient(listOf(th.bgTop, th.bgBottom)),
+                                cornerRadius = r,
+                            )
+                            drawCircle(
+                                th.accent.copy(alpha = if (th.dark) 0.28f else 0.22f),
+                                radius = size.minDimension * 0.38f,
+                                center = Offset(size.width * 0.5f, size.height * 0.45f),
+                            )
+                            drawRoundRect(
+                                th.hillNear,
+                                topLeft = Offset(0f, size.height * 0.72f),
+                                size = Size(size.width, size.height * 0.28f),
+                                cornerRadius = r,
+                            )
+                            drawRoundRect(
+                                th.panelBorder,
+                                cornerRadius = r,
+                                style = Stroke(2.5.dp.toPx()),
+                            )
+                        },
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Icon(preview, 84.dp, Modifier.bob(4.dp, 1200))
+                    Icon(R.drawable.ic_lantern, 28.dp, Modifier.align(Alignment.TopEnd).padding(6.dp))
+                }
+                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    GameText(
+                        "Rufi will wait at the next lantern!",
+                        17.sp,
+                        color = th.text,
+                        stroke = Color.Transparent,
+                        strokeWidth = 0f,
+                        align = TextAlign.Start,
+                    )
+                    BodyText(
+                        "Your progress is saved. Come back anytime to keep leaping!",
+                        13.sp,
+                        color = th.textDim,
+                    )
+                }
+            }
             Spacer(Modifier.height(10.dp))
-            androidx.compose.foundation.layout.Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                GameButton("Exit", { act?.finish() }, Modifier.weight(1f), color = Color(0xFF9AA6B4), dark = Color(0xFF5A6470), sound = "UI_BACK")
-                GameButton("Keep playing", onStay, Modifier.weight(1.4f))
+            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                GameButton(
+                    "Exit",
+                    { act?.finish() },
+                    Modifier.weight(1f),
+                    color = th.danger,
+                    dark = th.dangerDark,
+                    icon = R.drawable.ic_close,
+                    iconSize = 22.dp,
+                    sound = "UI_BACK",
+                )
+                GameButton(
+                    "Keep playing",
+                    onStay,
+                    Modifier.weight(1.4f),
+                    color = th.primary,
+                    dark = th.primaryDark,
+                    icon = R.drawable.ic_play,
+                    iconSize = 24.dp,
+                )
             }
         }
     }

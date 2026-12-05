@@ -3,8 +3,8 @@ shader_type spatial;
 render_mode unshaded, cull_back, depth_draw_opaque, blend_mix;
 #include "res://shaders/toon.gdshaderinc"
 
-instance uniform vec4 tint : source_color = vec4(1.0, 1.0, 1.0, 0.5);
-instance uniform float flash = 0.0;
+uniform vec4 tint : source_color = vec4(1.0, 1.0, 1.0, 0.5);
+uniform float flash = 0.0;
 uniform float fresnel_alpha = 0.5;
 
 varying vec3 wn;
@@ -16,12 +16,12 @@ void vertex() {
 }
 
 void fragment() {
-	vec3 n = normalize(wn);
+	vec3 n = safe_norm(wn);
 	vec3 base = COLOR.rgb * tint.rgb;
 	float em = 1.0 - COLOR.a;
 	vec3 c = toon_light(base, n, wp, CAMERA_POSITION_WORLD, em);
 	c = mix(c, vec3(1.0), flash);
-	float fres = 1.0 - clamp(dot(n, normalize(CAMERA_POSITION_WORLD - wp)), 0.0, 1.0);
+	float fres = 1.0 - clamp(dot(n, safe_norm(CAMERA_POSITION_WORLD - wp)), 0.0, 1.0);
 	ALBEDO = toon_fog(c, wp, CAMERA_POSITION_WORLD);
 	ALPHA = clamp(tint.a + fres * fresnel_alpha, 0.0, 1.0);
 }

@@ -73,8 +73,9 @@ static func attach(cr: Creature, look: Dictionary, s: Dictionary) -> void:
 		var dome := MeshKit.new()
 		dome.ellipsoid(_at(hc), hs * 1.32, Color(0.7, 0.9, 1.0), 18, 12)
 		var mi := cr._mi(cr.head, dome)
-		mi.material_override = Mats.toon_alpha
-		mi.set_instance_shader_parameter("tint", Color(0.8, 0.95, 1.0, 0.18))
+		var m := Mats.make_lit(Mats.toon_alpha)
+		m.set_shader_parameter("tint", Color(0.8, 0.95, 1.0, 0.18))
+		mi.material_override = m
 	_outfit(cr, hat, s)
 	# body items
 	var b := MeshKit.new()

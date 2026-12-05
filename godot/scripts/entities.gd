@@ -60,8 +60,10 @@ func apply(s: PackedFloat32Array, t: float) -> void:
 		_update(node, kind, uid, x, y, facing, a, t)
 	for uid in nodes.keys():
 		if not seen.has(uid):
-			(nodes[uid] as Node3D).queue_free()
+			var dead := nodes[uid] as Node3D
 			nodes.erase(uid); kinds.erase(uid)
+			if dead.get_parent(): dead.get_parent().remove_child(dead)
+			dead.free()
 	# goal shrine + Sky Lantern
 	var open := s[Proto.H_GOALOPEN] > 0.5
 	var rise := s[Proto.H_LANTERN]
@@ -69,7 +71,7 @@ func apply(s: PackedFloat32Array, t: float) -> void:
 	lantern.position = Vector3(0, 1.55 + rise * 7.0 + sin(t * 2.0) * 0.06, 0)
 	lantern.rotation.y = t * 0.4
 	var g := lantern.get_node("glow") as MeshInstance3D
-	g.set_instance_shader_parameter("tint", Color(1.0, 0.72, 0.35, (0.6 if open else 0.15) + sin(t * 3.0) * 0.06))
+	(g.material_override as ShaderMaterial).set_shader_parameter("tint", Color(1.0, 0.72, 0.35, (0.6 if open else 0.15) + sin(t * 3.0) * 0.06))
 	lights.append(Vector3(goal.x, goal.y + 1.6, 4.0))
 
 func _update(node: Node3D, kind: int, uid: int, x: float, y: float, facing: float, a: Array, t: float) -> void:
@@ -113,7 +115,7 @@ func _update(node: Node3D, kind: int, uid: int, x: float, y: float, facing: floa
 			(lamp.get_node("on") as Node3D).visible = lit
 			var gl := lamp.get_node("glow") as MeshInstance3D
 			gl.visible = lit
-			gl.set_instance_shader_parameter("tint", Color(1.0, 0.75, 0.3, 0.45 + sin(t * 4.0) * 0.06))
+			(gl.material_override as ShaderMaterial).set_shader_parameter("tint", Color(1.0, 0.75, 0.3, 0.45 + sin(t * 4.0) * 0.06))
 			lamp.rotation.z = sin(t * 1.6 + x) * 0.08
 			if lit: lights.append(Vector3(x + 0.28, y + 1.2, 3.0))
 		Proto.K_GEM:
