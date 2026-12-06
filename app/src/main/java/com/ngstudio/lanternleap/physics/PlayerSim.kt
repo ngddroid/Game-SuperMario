@@ -29,6 +29,8 @@ class PlayerSim {
     var twirlAvailable = true
     var twirlTimer = 0f
     var wallDir = 0
+    var wallCoyote = 0f
+    var lastWallDir = 0
     var wallLock = 0f
     var inWater = false
     var lastInWater = false
@@ -50,14 +52,14 @@ class PlayerSim {
 
     fun reset(px: Float, py: Float) {
         x = px; y = py; vx = 0f; vy = 0f; grounded = false; coyote = 0f; buffer = 0f
-        jumping = false; jumpCut = false; twirlAvailable = true; twirlTimer = 0f; wallDir = 0; wallLock = 0f
+        jumping = false; jumpCut = false; twirlAvailable = true; twirlTimer = 0f; wallDir = 0; wallCoyote = 0f; lastWallDir = 0; wallLock = 0f
         inWater = false; lastInWater = false; gliding = false; pounding = false; airTime = 0f
     }
 
     fun copyFrom(o: PlayerSim) {
         x = o.x; y = o.y; vx = o.vx; vy = o.vy; w = o.w; h = o.h; facing = o.facing; grounded = o.grounded
         groundTile = o.groundTile; coyote = o.coyote; buffer = o.buffer; jumping = o.jumping; jumpCut = o.jumpCut
-        twirlAvailable = o.twirlAvailable; twirlTimer = o.twirlTimer; wallDir = o.wallDir; wallLock = o.wallLock
+        twirlAvailable = o.twirlAvailable; twirlTimer = o.twirlTimer; wallDir = o.wallDir; wallCoyote = o.wallCoyote; lastWallDir = o.lastWallDir; wallLock = o.wallLock
         inWater = o.inWater; canWallJump = o.canWallJump; canGlide = o.canGlide; canTwirl = o.canTwirl
     }
 
@@ -122,16 +124,27 @@ class PlayerSim {
             twirlAvailable = true
         } else {
             val canGroundJump = grounded || coyote > 0f
+            val wallJumpDir = if (wallDir != 0) wallDir else if (wallCoyote > 0f) lastWallDir else 0
             if (buffer > 0f && canGroundJump) {
                 vy = Phys.JUMP_V; jumping = true; jumpCut = false; noCut = false
-                buffer = 0f; coyote = 0f; grounded = false
+                buffer = 0f; coyote = 0f; grounded = false; pounding = false
                 events = events or EV_JUMP
-            } else if (buffer > 0f && canWallJump && wallDir != 0 && !grounded) {
-                vy = Phys.WALL_JUMP_VY; vx = -wallDir * Phys.WALL_JUMP_VX
-                wallLock = Phys.WALL_JUMP_LOCK; facing = -wallDir
-                buffer = 0f; jumping = true; jumpCut = false; twirlAvailable = true
+            } else if (buffer > 0f && canWallJump && wallJumpDir != 0 && !grounded) {
+                vy = Phys.WALL_JUMP_VY; vx = -wallJumpDir * Phys.WALL_JUMP_VX
+                wallLock = Phys.WALL_JUMP_LOCK; facing = -wallJumpDir
+                buffer = 0f; jumping = true; jumpCut = false; twirlAvailable = true; pounding = false
                 events = events or EV_WALLJUMP
-                wallDir = 0
+                wallDir = 0; wallCoyote = 0f; lastWallDir = 0
+            } else if (jumpPressed && !grounded && coyote <= 0f && pounding) {
+                // Cancel a ground pound mid-air: transition into a twirl if available, or arrest the dive
+                pounding = false; buffer = 0f
+                if (twirlAvailable && canTwirl) {
+                    vy = max(vy, Phys.TWIRL_V); twirlTimer = Phys.TWIRL_TIME; twirlAvailable = false
+                    jumping = false; jumpCut = true; noCut = false
+                    events = events or EV_TWIRL
+                } else {
+                    vy = max(vy, -4f)
+                }
             } else if (jumpPressed && !grounded && coyote <= 0f && twirlAvailable && canTwirl) {
                 vy = max(vy, Phys.TWIRL_V); twirlTimer = Phys.TWIRL_TIME; twirlAvailable = false
                 jumping = false; jumpCut = true; noCut = false; buffer = 0f
@@ -164,7 +177,7 @@ class PlayerSim {
             airTime += dt
         }
 
-        // wall contact (for slide + wall jump)
+        // wall contact (for slide + wall jump + wall coyote grace window)
         wallDir = 0
         if (!grounded && canWallJump && dir != 0 && !inWater) {
             val probeX = if (dir > 0) x + w / 2 + 0.04f else x - w / 2 - 0.04f
@@ -173,6 +186,15 @@ class PlayerSim {
             var touching = true
             for (ty in ty0..ty1) if (!solidAt(map, tx, ty)) { touching = false; break }
             if (touching) wallDir = dir
+        }
+        if (wallDir != 0) {
+            lastWallDir = wallDir
+            wallCoyote = Phys.WALL_COYOTE
+        } else if (grounded || inWater) {
+            wallCoyote = 0f
+            lastWallDir = 0
+        } else {
+            wallCoyote = max(0f, wallCoyote - dt)
         }
     }
 

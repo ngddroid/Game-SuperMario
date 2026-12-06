@@ -134,7 +134,7 @@ fun AppRoot() {
             }
             com.ngstudio.lanternleap.ui.components.RewardFxLayer()
             com.ngstudio.lanternleap.ui.components.DialogHostLayer()
-            ToastHost(Modifier.align(Alignment.BottomCenter).padding(bottom = 76.dp))
+            ToastHost(Modifier.align(Alignment.BottomCenter).padding(bottom = 86.dp))
             if (com.ngstudio.lanternleap.update.InAppUpdateManager.updateDownloaded) UpdateReadyDialog()
             DebugAdOverlay()
         }

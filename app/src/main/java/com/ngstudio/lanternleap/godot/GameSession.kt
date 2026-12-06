@@ -156,7 +156,7 @@ object GameSession {
         val c = controls
         while (acc >= Phys.DT && steps < 6) { w.step(pilot?.input(w) ?: c?.poll() ?: 0); acc -= Phys.DT; steps++ }
         if (steps == 6) acc = 0f
-        c?.showAction = w.player.power == Player.SPARK
+        c?.showAction = false
         fpsCount++; fpsTime += realDt
         if (probeEnabled && !com.ngstudio.lanternleap.data.Save.gfxChecked && com.ngstudio.lanternleap.data.Save.graphics == 0 && !paused) {
             probeT += realDt

@@ -59,14 +59,14 @@ Lantern Leap does not collect personal data. Progress is saved on your device an
 Feature graphic alt text (≤ 140): Rufi the red panda waves beside a glowing lantern and a little dragon in a sunny meadow.
 
 ## Screenshot captions (if you add them in Play Console's text or a design tool, keep them under ~20 % of the image)
-1. Ten painted worlds
-2. Light every lantern shrine
+1. Ten painted 3D worlds
+2. Leap over molten lava in Volcano Forge
 3. Face a boss in every world
-4. Dark caves and glowing paths
-5. 10,000 levels on one map
-6. 68 animal friends to discover
-7. Daily rewards, spin and missions
-8. Earn three stars
+4. Glowing crystal caverns
+5. Snowy jumps in Frosty Peaks
+6. Daily rewards, spin and missions
+7. 10,000 levels across 200 worlds
+8. 3D Showroom, outfits and victory poses
 
 ## Console forms (to fill in before release)
 - **Data safety:** "No data collected" and "No data shared" (true for the current build: no analytics, no ads SDK, no network). Update this if an ads SDK is added.

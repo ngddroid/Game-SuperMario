@@ -258,16 +258,11 @@ class GameWorld(val level: Level, val cfg: RunConfig, val listener: GameListener
         for (m in movers) { m.savePrev(); m.update(this, Phys.DT) }
         onMover?.let { sim.x += it.lastDx; sim.y += it.lastDy }
 
-        // action button: throw / ground pound
+        // action button: always dedicated to ground pound
         if (p.throwCool > 0f) p.throwCool -= Phys.DT
-        if (input and In.ACTION_PRESSED != 0) {
-            if (p.power == Player.SPARK && p.throwCool <= 0f && projectiles.count { it.type == Projectile.ACORN } < 2) {
-                projectiles.add(Projectile(Projectile.ACORN, sim.x + sim.facing * 0.4f, sim.y + sim.h * 0.55f, sim.facing * 11f + sim.vx * 0.3f, 3f).also { it.gravity = 30f })
-                p.throwCool = 0.32f; p.throwAnim = 0.2f; Sound.play(Snd.THROW)
-            } else if (!sim.grounded && !sim.inWater && !sim.pounding && p.power != Player.SPARK) {
-                sim.pounding = true; sim.vy = -Phys.POUND_V; sim.vx = 0f; sim.twirlTimer = 0f
-                p.twirlSpin = 0.25f; Sound.play(Snd.POUND, 1.3f, 0.6f)
-            }
+        if (input and In.ACTION_PRESSED != 0 && !sim.grounded && !sim.inWater && !sim.pounding) {
+            sim.pounding = true; sim.vy = -Phys.POUND_V; sim.vx = 0f; sim.twirlTimer = 0f
+            p.twirlSpin = 0.25f; Sound.play(Snd.POUND, 1.3f, 0.6f)
         }
         updateFire(input)
         sim.canGlide = p.hasLeaf
@@ -599,12 +594,14 @@ class GameWorld(val level: Level, val cfg: RunConfig, val listener: GameListener
     private fun fire() {
         val d = Weapons.byKind(cfg.weapon); val lvl = cfg.weaponLevel
         val sim = player.sim
-        if (glow < d.pips) { fireCool = 0.3f; noGlowFlash = 0.5f; hudDirty = true; Sound.play(Snd.CRATE_BUMP, 1.6f, 0.4f); return }
+        val spark = player.power == Player.SPARK
+        if (!spark && glow < d.pips) { fireCool = 0.3f; noGlowFlash = 0.5f; hudDirty = true; Sound.play(Snd.CRATE_BUMP, 1.6f, 0.4f); return }
         if (projectiles.count { it.isWeapon } >= 14) return
         if (d.kind == Weapons.DISC && projectiles.count { it.type == Projectile.W_DISC } >= (if (lvl >= 3) 2 else 1)) return
-        glow -= d.pips; fireIdle = 0f; glowRegen = 0f
-        fireCool = 1f / Weapons.rateAt(d, lvl)
-        val life = Weapons.lifeAt(d, lvl); val dmg = Weapons.dmgAt(d, lvl)
+        if (!spark) glow -= d.pips
+        fireIdle = 0f; glowRegen = 0f
+        fireCool = (1f / Weapons.rateAt(d, lvl)) * (if (spark) 0.78f else 1f)
+        val life = Weapons.lifeAt(d, lvl); val dmg = Weapons.dmgAt(d, lvl) * (if (spark) 1.35f else 1f)
         val f = sim.facing.toFloat()
         // the muzzle: in front of Rufi at paw height (the 3D gun is held out there while firing)
         val ox = sim.x + f * 0.62f; val oy = sim.y + sim.h * 0.36f
@@ -626,6 +623,10 @@ class GameWorld(val level: Level, val cfg: RunConfig, val listener: GameListener
             Weapons.SEEKER -> { val n = if (lvl >= 3) 4 else 3; for (i in 0 until n) shot(Projectile.W_ROCKET, (i - (n - 1) / 2f) * 0.35f, dy = i * 0.05f).kind = i }
             Weapons.THUNDER -> shot(Projectile.W_THUNDER).also { it.kind = if (lvl >= 3) 4 else 2 }
             Weapons.NOVA -> shot(Projectile.W_NOVA).also { it.hits = HashSet(); if (lvl >= 3) { it.kind = 1; it.w = 1.1f; it.h = 1.1f } }
+        }
+        if (spark && player.throwCool <= 0f && projectiles.count { it.type == Projectile.ACORN } < 2) {
+            projectiles.add(Projectile(Projectile.ACORN, ox, oy + 0.15f, f * 11f + sim.vx * 0.3f, 3f).also { it.gravity = 30f })
+            player.throwCool = 0.35f
         }
         player.throwAnim = 0f; fireAnim = 1.2f
         particles.glowPuff(ox + f * 0.15f * ca, oy + 0.15f + 0.15f * sa, d.color.toInt(), if (d.kind == Weapons.NOVA) 0.8f else 0.38f, 0.08f)
@@ -852,7 +853,7 @@ class GameWorld(val level: Level, val cfg: RunConfig, val listener: GameListener
         p.hasLeaf = false
         p.hurtTimer = 0.4f; p.setExpression(Player.EXPR_HURT, 0.6f)
         val dir = if (p.sim.x < fromX) -1f else 1f
-        p.sim.vx = dir * 6f; p.sim.launch(8f)
+        p.sim.vx = dir * 3f; p.sim.launch(7.5f)
         shake(0.2f); Haptics.pulse(Haptics.MEDIUM); hudDirty = true
         combo = 0
     }

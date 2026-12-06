@@ -89,9 +89,28 @@ class TouchControls {
                 if (btn == BTN_FIRE) firePresses.incrementAndGet()
             }
             MotionEvent.ACTION_MOVE -> {
+                val p = prefs
                 for (i in 0 until e.pointerCount) {
                     val id = e.getPointerId(i); val old = pointerBtn[id] ?: continue
-                    if (old == BTN_LEFT || old == BTN_RIGHT) { val nb = hit(e.getX(i), e.getY(i)); if (nb == BTN_LEFT || nb == BTN_RIGHT) pointerBtn[id] = nb }
+                    val x = e.getX(i); val y = e.getY(i)
+                    if (old == BTN_LEFT || old == BTN_RIGHT) {
+                        val nb = hit(x, y)
+                        if (nb == BTN_LEFT || nb == BTN_RIGHT) pointerBtn[id] = nb
+                    } else if (!p.oneThumb && (old == BTN_JUMP || old == BTN_ACTION || old == BTN_FIRE)) {
+                        var nb = hit(x, y)
+                        // In the default layout, only slide back onto Jump when inside Jump's own generous zone
+                        // so small thumb drift near Fire/Action doesn't trigger an accidental jump.
+                        if (nb == BTN_JUMP && p.positions == null && hypot(x - rJump[0], y - rJump[1]) > rJump[2] * 1.45f) {
+                            nb = old
+                        }
+                        if (nb != old && (nb == BTN_JUMP || nb == BTN_ACTION || nb == BTN_FIRE)) {
+                            pointerBtn[id] = nb
+                            if (nb == BTN_JUMP) jumpPresses.incrementAndGet()
+                            else if (nb == BTN_ACTION) actionPresses.incrementAndGet()
+                            else if (nb == BTN_FIRE) firePresses.incrementAndGet()
+                            if (p.haptics) com.ngstudio.lanternleap.game.Haptics.pulse(8)
+                        }
+                    }
                 }
             }
             MotionEvent.ACTION_UP, MotionEvent.ACTION_POINTER_UP -> pointerBtn.remove(e.getPointerId(e.actionIndex))

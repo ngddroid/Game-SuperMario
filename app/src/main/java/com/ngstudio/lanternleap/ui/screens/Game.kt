@@ -261,7 +261,7 @@ fun GameScreen(req: GameRequest) {
             Box(Modifier.fillMaxSize()
                 .onSizeChanged { sz -> controls.layout(sz.width, sz.height) }
                 .pointerInteropFilter { e -> controls.onTouch(e); held = controls.heldMask(); true })
-            if (!intro && !photo) com.ngstudio.lanternleap.ui.components.ControlsOverlay(controls, held, hud?.power ?: 0, hud?.weapon ?: 0, hud?.glow ?: 10f)
+            if (!intro && !photo) com.ngstudio.lanternleap.ui.components.ControlsOverlay(controls, held, hud?.power ?: 0, hud?.weapon ?: 0, hud?.glow ?: 10f, noGlow = hud?.noGlow ?: false)
         }
         // HUD
         hud?.let { h -> if (!intro && !photo) Hud(h, req, fps) { setPaused(true) } }
@@ -461,9 +461,31 @@ private fun ResultsDialog(req: GameRequest, r: RunResult, reward: Save.Reward?) 
                         Icon(R.drawable.ic_coin, 34.dp); GameText("+${tally.value.toInt()}" + if (doubled) " x2" else "", 26.sp)
                         if ((reward?.gems ?: 0) > 0) { Spacer(Modifier.width(14.dp)); Icon(R.drawable.ic_gem, 32.dp); GameText("+${reward!!.gems}", 26.sp) }
                     }
-                    if (!endless) Row(verticalAlignment = Alignment.CenterVertically) {
-                        for (k in 0 until 3) Icon(R.drawable.ic_gem, 24.dp, Modifier.alpha(if (r.gemsMask and (1 shl k) != 0) 1f else 0.25f))
-                        Spacer(Modifier.width(8.dp)); BodyText("Coins ${r.coins}/${r.totalCoins} · ${r.timeUsed.toInt()}s" + if (r.zaps > 0) " · ${r.zaps} blasted" else "", 13.sp, ui.textDim)
+                    if (!endless) {
+                        val isBoss = LevelInfo(r.level).isBoss
+                        val gemsGot = Integer.bitCount(r.gemsMask)
+                        val needCoins = kotlin.math.ceil((r.totalCoins * 0.8f).toDouble()).toInt()
+                        val coinText = if (r.completed && !isBoss && r.totalCoins > 0 && r.coins < needCoins) {
+                            "Coins ${r.coins}/${r.totalCoins} (need $needCoins for ★)"
+                        } else {
+                            "Coins ${r.coins}/${r.totalCoins}"
+                        }
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            for (k in 0 until 3) Icon(R.drawable.ic_gem, 24.dp, Modifier.alpha(if (r.gemsMask and (1 shl k) != 0) 1f else 0.25f))
+                            Spacer(Modifier.width(8.dp)); BodyText("$coinText · ${r.timeUsed.toInt()}s" + if (r.zaps > 0) " · ${r.zaps} blasted" else "", 13.sp, ui.textDim)
+                        }
+                        if (r.completed && r.stars < 3) {
+                            val starNote = if (isBoss) {
+                                val miss = buildList {
+                                    if (r.deaths > 0) add("0 deaths (${r.deaths})")
+                                    if (r.timeUsed >= 90f) add("<90s (${r.timeUsed.toInt()}s)")
+                                }
+                                if (miss.isNotEmpty()) "For ★: ${miss.joinToString(" · ")}" else null
+                            } else if (gemsGot < 3) {
+                                "Collect all 3 Star Gems for ★ ($gemsGot/3)"
+                            } else null
+                            if (starNote != null) BodyText(starNote, 12.sp, ui.textDim, align = TextAlign.Center)
+                        }
                     }
                     if (reward?.firstClear == true && LevelInfo(r.level).isBoss) GameText("Boss bonus +5 gems!", 16.sp, Color(0xFF8CF0FF))
                     if ((reward?.cores ?: 0) > 0) Row(verticalAlignment = Alignment.CenterVertically) {

@@ -161,7 +161,7 @@ fun TopBar() {
 fun Dock() {
     val items = listOf(R.drawable.ic_home to "Home", R.drawable.ic_map to "Levels", R.drawable.ic_shop to "Store", R.drawable.ic_profile to "Profile")
     val th = ui
-    Row(Modifier.fillMaxWidth().height(62.dp).padding(horizontal = 120.dp).drawBehind {
+    Row(Modifier.fillMaxWidth().padding(start = 120.dp, end = 120.dp, bottom = 10.dp).height(62.dp).drawBehind {
         val r = CornerRadius(26.dp.toPx(), 26.dp.toPx())
         drawRoundRect(Color(0x55000000), Offset(0f, 4.dp.toPx()), size, r)
         drawRoundRect(Brush.verticalGradient(listOf(th.panel, th.panelDark)), cornerRadius = r)

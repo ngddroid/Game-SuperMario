@@ -22,6 +22,7 @@ object Phys {
     const val TERMINAL = 20f
 
     const val COYOTE = 0.10f
+    const val WALL_COYOTE = 0.10f
     const val BUFFER = 0.12f
     const val CORNER = 0.26f
 
