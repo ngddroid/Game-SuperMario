@@ -95,14 +95,6 @@ object RufiRig {
         return o
     }
 
-    private val gp = Pose()
-    fun ghostPose(time: Float, moving: Boolean, rising: Boolean): Pose {
-        gp.reset()
-        if (rising) { gp.legA = 0.5f; gp.legB = -0.2f; gp.armA = -2.4f; gp.armB = -2f }
-        else if (moving) { val ph = time * 11f; gp.legA = sin(ph) * 0.8f; gp.legB = -gp.legA; gp.armA = -sin(ph) * 0.9f; gp.armB = -gp.armA; gp.bob = abs(cos(ph)) * 3f }
-        return gp
-    }
-
     /**
      * Draw Rufi at feet position (x, y) world units. dir = facing (+1 right, -1 left).
      */

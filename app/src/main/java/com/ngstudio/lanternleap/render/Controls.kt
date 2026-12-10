@@ -25,6 +25,7 @@ class TouchControls {
     @Volatile var screenW = 1f; @Volatile var screenH = 1f
     @Volatile var enabled = true
     @Volatile var showAction = false   // throw (spark) vs pound icon
+    @Volatile var showFire = true      // FIRE only while Rufi is powered up and carries the blaster
     private val pointerBtn = HashMap<Int, Int>()
     private val heldBits = AtomicInteger(0)
     private val keyBits = AtomicInteger(0)
@@ -179,7 +180,7 @@ class TouchControls {
         btn("btn_right", rRight, held and In.RIGHT != 0)
         btn("btn_jump", rJump, held and In.JUMP != 0)
         btn(if (showAction) "btn_throw" else "btn_pound", rAction, held and In.ACTION != 0)
-        btn("btn_throw", rFire, held and In.FIRE != 0)
+        if (showFire) btn("btn_throw", rFire, held and In.FIRE != 0)
     }
 
     companion object { const val BTN_LEFT = 1; const val BTN_RIGHT = 2; const val BTN_JUMP = 3; const val BTN_ACTION = 4; const val BTN_BRAKE = 5; const val BTN_FIRE = 6 }

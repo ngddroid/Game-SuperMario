@@ -47,7 +47,6 @@ class RunConfig(
     val endlessStage: Int = 0,
     val carryScore: Int = 0,
     val carryHearts: Int = -1,
-    val ghost: FloatArray? = null,
     val weapon: Int = Weapons.POP,
     val weaponLevel: Int = 1,
 )
@@ -63,6 +62,8 @@ class HudState(
     val power: Int, val comet: Float, val bossHp: Int, val bossMax: Int, val bossName: String?, val timeWarn: Boolean,
     val progress: Float = 0f,
     val glow: Float = Weapons.GLOW_MAX, val weapon: Int = 0, val noGlow: Boolean = false,
+    /** Rufi only carries the blaster while powered up (Sprout or Spark); small Rufi has no FIRE. */
+    val armed: Boolean = true,
 )
 
 interface GameListener {
@@ -138,9 +139,6 @@ class GameWorld(val level: Level, val cfg: RunConfig, val listener: GameListener
     var aim = 0f
     private var bossChip = 0f
 
-    // ghost recording (x, y, facing every 2 steps) and playback of the best previous run
-    val ghostRec = FloatArray(3 * 60 * 30 * 4)
-    var ghostLen = 0
     var stepCount = 0
 
     var state = PLAYING
@@ -241,7 +239,6 @@ class GameWorld(val level: Level, val cfg: RunConfig, val listener: GameListener
         val p = player; val sim = p.sim
         lookDownHeld = inputRaw and com.ngstudio.lanternleap.physics.In.DOWN != 0 && inputRaw and (com.ngstudio.lanternleap.physics.In.LEFT or com.ngstudio.lanternleap.physics.In.RIGHT) == 0
         stepCount++
-        if (stepCount % 2 == 0 && ghostLen + 3 <= ghostRec.size) { ghostRec[ghostLen] = sim.x; ghostRec[ghostLen + 1] = sim.y; ghostRec[ghostLen + 2] = sim.facing.toFloat(); ghostLen += 3 }
         var input = inputRaw
         timeUsed += Phys.DT
         timeLeft -= Phys.DT
@@ -532,11 +529,11 @@ class GameWorld(val level: Level, val cfg: RunConfig, val listener: GameListener
         hudDirty = true
     }
 
-    private fun collectItem(item: Int, x: Float, y: Float) {
+    internal fun collectItem(item: Int, x: Float, y: Float) {
         val p = player
         when (item) {
-            Item.SPROUT -> { if (p.power == Player.SMALL) { p.power = Player.BIG; p.applySize(); p.growFlash = 0.6f }; score += 500 }
-            Item.SPARK -> { p.power = Player.SPARK; p.applySize(); p.growFlash = 0.6f; score += 500 }
+            Item.SPROUT -> { if (p.power == Player.SMALL) { p.power = Player.BIG; p.applySize(); p.growFlash = 0.6f; gainBlaster() }; score += 500 }
+            Item.SPARK -> { val was = p.big; p.power = Player.SPARK; p.applySize(); p.growFlash = 0.6f; if (!was) gainBlaster(); score += 500 }
             Item.LEAF -> { p.hasLeaf = true; p.sim.canGlide = true; score += 500 }
             Item.COMET -> { p.comet = cfg.cometDuration; score += 1000; listener.onEvent(EVT_COMET_START) }
             Item.HEART -> { p.hearts = min(p.maxHearts, p.hearts + 1); Sound.play(Snd.HEART) }
@@ -581,13 +578,22 @@ class GameWorld(val level: Level, val cfg: RunConfig, val listener: GameListener
     }
 
     // ------------------------------------------------------------------ zappers
+    /** The blaster comes with the power-up: small Rufi has none, a Sprout (or Spark) hands it over, a hit takes it away. */
+    val armed get() = player.big
+
+    private fun gainBlaster() {
+        fireCool = 0.25f; glow = Weapons.GLOW_MAX; noGlowFlash = 0f
+        particles.glowPuff(player.sim.x, player.sim.y + player.sim.h * 0.5f, Weapons.byKind(cfg.weapon).color.toInt(), 1.1f, 0.12f)
+        listener.onEvent(EVT_BLASTER)
+    }
+
     private fun updateFire(input: Int) {
         if (fireCool > 0f) fireCool -= Phys.DT
         if (fireAnim > 0f) fireAnim -= Phys.DT
         if (noGlowFlash > 0f) noGlowFlash -= Phys.DT
         fireIdle += Phys.DT
         if (fireIdle > 1.5f && glow < Weapons.GLOW_MAX) { glowRegen += Phys.DT; if (glowRegen >= 4f) { glowRegen = 0f; glow = min(Weapons.GLOW_MAX, glow + 1f); hudDirty = true } }
-        if (state != PLAYING) return
+        if (state != PLAYING || !armed) return
         if ((input and In.FIRE_PRESSED != 0 || input and In.FIRE != 0) && fireCool <= 0f) fire()
     }
 
@@ -844,6 +850,8 @@ class GameWorld(val level: Level, val cfg: RunConfig, val listener: GameListener
         if (p.power != Player.SMALL) {
             p.power = Player.SMALL; p.applySize(); p.invuln = 1.6f
             Sound.play(Snd.POWERDOWN)
+            // shrinking drops the blaster until the next Sprout
+            fireAnim = 0f; particles.poof(p.sim.x, p.sim.y + p.sim.h * 0.5f, Weapons.byKind(cfg.weapon).color.toInt(), 8)
         } else {
             p.hearts--
             Sound.play(Snd.HURT)
@@ -890,7 +898,7 @@ class GameWorld(val level: Level, val cfg: RunConfig, val listener: GameListener
         p.hearts = p.maxHearts; p.power = if (cfg.startBig && deaths >= 5) Player.BIG else Player.SMALL; p.applySize()
         p.comet = 0f; p.invuln = 1.5f; p.hasLeaf = false; p.deadAnim = 0f
         p.sim.reset(respawnX, respawnY); p.scarfInit = false
-        // a fresh life gets a ready blaster: no leftover cooldown, shots or empty Glow meter
+        // a fresh life starts small (no blaster until a Sprout); when it is armed again it has no leftover cooldown, shots or empty Glow meter
         fireCool = 0f; fireAnim = 0f; glow = max(glow, Weapons.GLOW_MAX * 0.5f)
         projectiles.removeAll { it.isWeapon }
         timeLeft = max(timeLeft, 60f)
@@ -1061,7 +1069,7 @@ class GameWorld(val level: Level, val cfg: RunConfig, val listener: GameListener
         lastProgress = prog
         listener.onHud(HudState(player.hearts, player.maxHearts, coinsGot, gemsMask, timeLeft.toInt(), score, combo, player.power, player.comet,
             b?.hp ?: 0, b?.maxHp ?: 0, if (b != null && b.started && !bossDefeated) level.info.realm.bossName else null, timeLeft < 30f, prog,
-            glow, cfg.weapon, noGlowFlash > 0f))
+            glow, cfg.weapon, noGlowFlash > 0f, armed))
     }
 
     fun forceHud() { hudDirty = true; hudTimer = 0f }
@@ -1080,6 +1088,8 @@ class GameWorld(val level: Level, val cfg: RunConfig, val listener: GameListener
         const val PLAYING = 0; const val DYING = 1; const val WON = 2; const val OVER = 3
         const val EVT_WIN = 1; const val EVT_GEM = 2; const val EVT_CHECKPOINT = 3; const val EVT_BOSS_START = 4; const val EVT_BOSS_DEFEATED = 5
         const val EVT_COMET_START = 6; const val EVT_COMET_END = 7; const val EVT_TIME_WARN = 8; const val EVT_COMBO = 9
+        /** Rufi powered up from small and picked up the blaster. */
+        const val EVT_BLASTER = 10
         /** killEnemy(how): 1 = stomp-type hit, 2 = comet, HOW_ZAP = a zapper shot / bubble pop. */
         const val HOW_ZAP = 3
         val RAINBOW = intArrayOf(0xFFFF5A6E.toInt(), 0xFFFFB42E.toInt(), 0xFFFFE45A.toInt(), 0xFF5BD14A.toInt(), 0xFF3DB6F0.toInt(), 0xFF9A6AFF.toInt())

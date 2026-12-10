@@ -11,7 +11,7 @@ object LevelBlob {
     /** The character look shared by levels and the showroom (decoded by godot/scripts/char_spec.gd). */
     fun look(cfg: RunConfig): DictBuilder = DictBuilder().str("fur", cfg.fur).str("hat", cfg.hat ?: "").str("body", cfg.bodyAcc ?: "")
         .color("scarf", 0xFF000000.toInt() or cfg.scarfColor).bool("patch", cfg.patch).bool("eye_glow", cfg.eyeGlow)
-        .int("trail", cfg.trail).int("pet", cfg.pet).bool("ghost", cfg.ghost != null).str("emote", GameSession.victoryPose)
+        .int("trail", cfg.trail).int("pet", cfg.pet).str("emote", GameSession.victoryPose)
 
     fun build(w: GameWorld): ByteArray {
         val lv = w.level

@@ -102,7 +102,8 @@ object Save {
         prefs = ctx.applicationContext.getSharedPreferences("lantern_save", Context.MODE_PRIVATE)
         val dir = File(ctx.applicationContext.filesDir, "save").apply { mkdirs() }
         progressFile = AtomicFile(File(dir, "progress.bin"))
-        Ghosts.init(ctx.applicationContext)
+        // the best-run ghost runner was removed: clear any ghost recordings older versions saved
+        File(dir, "ghosts").takeIf { it.exists() }?.deleteRecursively()
         loadPrefs(); loadProgress(); refreshMissions()
         initialized = true
     }
@@ -327,7 +328,7 @@ object Save {
     fun dailyChallengeAvailable() = dailyChallengeDay != today()
 
     // ------------------------------------------------------------------ run config & results
-    fun runConfig(level: Int, mode: Int = 0, useBoosters: Set<String> = emptySet(), endlessStage: Int = 0, carryScore: Int = 0, carryHearts: Int = -1, helping: Boolean = false, ghost: FloatArray? = null, trySkin: String? = null): RunConfig {
+    fun runConfig(level: Int, mode: Int = 0, useBoosters: Set<String> = emptySet(), endlessStage: Int = 0, carryScore: Int = 0, carryHearts: Int = -1, helping: Boolean = false, trySkin: String? = null): RunConfig {
         val skin = trySkin ?: this.skin
         val animal = Animals.list.firstOrNull { "an_" + it.id == skin }
         val s = Catalog.skins.firstOrNull { it.id == skin } ?: Catalog.skins[0]
@@ -341,7 +342,7 @@ object Save {
             cometDuration = 8f + upgradeLevel("comet") * 1.5f, startBig = "shield" in useBoosters || helping,
             boosterMagnet = "magnet" in useBoosters, boosterHeart = "heart" in useBoosters, boosterDouble = "double" in useBoosters,
             weapon = Weapons.byId(weapon).kind, weaponLevel = weaponLevel(weapon),
-            assist = assist, reduceMotion = reduceMotion || systemAnimationsOff(), endlessStage = endlessStage, carryScore = carryScore, carryHearts = carryHearts, ghost = ghost,
+            assist = assist, reduceMotion = reduceMotion || systemAnimationsOff(), endlessStage = endlessStage, carryScore = carryScore, carryHearts = carryHearts,
         )
     }
 

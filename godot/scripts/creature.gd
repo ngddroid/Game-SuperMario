@@ -273,11 +273,15 @@ func apply(s: PackedFloat32Array, o: int, time: float) -> void:
 	_update_scarf(s, o, vs)
 	if not is_ghost and o == Proto.PLAYER: _update_held(s, front_is_r)
 
-## The equipped blaster stays in the front paw. While firing, the arm holds it out (Kotlin sets the arm angle),
+## The equipped blaster stays in the front paw (only while Rufi is powered up). While firing, the arm holds it out (Kotlin sets the arm angle),
 ## the gun tilts with the auto-aim, kicks back a little and flashes at the muzzle.
 func _update_held(s: PackedFloat32Array, front_is_r: bool) -> void:
 	var fa := s[Proto.H_FIREANIM]
 	var kind := int(s[Proto.H_WEAPON])
+	# -1: small Rufi has no blaster yet (it comes with the Sprout power-up); keep the built gun hidden
+	if kind < 0:
+		for h in held: h.visible = false
+		return
 	if kind != _held_kind:
 		for h in held: h.queue_free()
 		held.clear()

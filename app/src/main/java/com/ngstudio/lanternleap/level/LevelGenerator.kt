@@ -577,6 +577,11 @@ private class Gen(val n: Int, attempt: Int, val safe: Boolean = false, salt: Lon
             coinRow(x0 + 2, x0 + 6, s + 1)
         }
         L.mainEndX = x
+        // the blaster comes with the Sprout: a stage without any crate (boss arenas, crate-less rolls) gets one over the start area
+        if (crateCells.isEmpty()) {
+            val by = L.startY.toInt() + 3
+            L.set(6, by, T.CRATE); crateCells.add(L.idx(6, by))
+        }
         // solid wall separating the bonus room
         for (cx in x until x + 26) { col(cx, L.h); }
         x += 26
@@ -877,7 +882,8 @@ private class Gen(val n: Int, attempt: Int, val safe: Boolean = false, salt: Lon
             if (L.crateItem.containsKey(cell)) { items++; continue }
             val item = when {
                 items >= p.crates -> Item.COINS
-                i == 0 && (d < 0.5f || r.chance(0.5f)) -> Item.SPROUT
+                // the first crate always holds a Sprout: the blaster comes with that power-up, so every stage must offer one
+                i == 0 -> Item.SPROUT
                 has(LC.UNLOCK_SPARK) && r.chance(0.28f) -> Item.SPARK
                 has(LC.UNLOCK_LEAF) && r.chance(0.18f) -> Item.LEAF
                 r.chance(0.08f) -> Item.COMET

@@ -73,7 +73,7 @@ app/src/main/java/com/ngstudio/lanternleap/
 ├── game/                  GameWorld (the simulation), entities, player, particles, DemoPilot bot, Sound/Haptics hooks
 ├── render/                GlCore (textures, atlases, batcher), GameView (GL thread + loop), WorldRenderer, RufiRig, Controls
 ├── audio/                 Runtime synthesiser: engine, AudioTrack output, SFX synth, songs, effects
-├── data/                  Save (progress + settings), Catalog (shop items, missions, trophies), Animals, Ghosts
+├── data/                  Save (progress + settings), Catalog (shop items, missions, trophies), Animals
 ├── ads/                   RewardedAds interface + simulated debug ad (no real ad SDK yet)
 └── ui/
     ├── AppRoot.kt         Screen stack (Nav), screen switcher, toasts, reward-flight layer, exit dialog
@@ -186,7 +186,7 @@ MainActivity ─► AppRoot ─► Nav stack ─► Home / Levels / Shop / Profi
 |---|---|
 | `physics/Phys.kt` | Every movement constant in one place: run speed 5.8 tiles/s, acceleration, friction, jump 18, gravity up/down, twirl, wall jump, swim, spring and bounce speeds, hitbox sizes |
 | `physics/PlayerSim.kt` | Deterministic controller: coyote time, jump buffer, corner correction, variable jump height, twirl, wall slide/jump, swim, glide (leaf power), ground pound. It sets `events` bits (`EV_JUMP`, `EV_LAND`, …) that the world turns into sound and effects |
-| `game/GameWorld.kt` | The whole simulation: states `PLAYING / DYING / WON / OVER`, collisions, enemies, boss, pickups, crates, checkpoints, gems, portals, bonus room, timer, score, camera (incl. victory zoom), shake, weather, ghost recording, HUD snapshots. `RunConfig` (inputs), `RunResult` (outputs) and `GameListener` live at the top of the file |
+| `game/GameWorld.kt` | The whole simulation: states `PLAYING / DYING / WON / OVER`, collisions, enemies, boss, pickups, crates, checkpoints, gems, portals, bonus room, timer, score, camera (incl. victory zoom), shake, weather, HUD snapshots. `RunConfig` (inputs), `RunResult` (outputs) and `GameListener` live at the top of the file |
 | `game/Entities.kt` | `Enemy` (10 kinds), `Boss` (10, one per realm), `Pickup`, `Projectile`, `Mover`, `Spring`, `Geyser`, `Saw`, `FallingRock`, `Checkpoint`, `Gem`, `Portal`, `Sign`, `FlyCoin`, `Pet` |
 | `game/Player.kt` | Power state (small, Mighty, Spark), hearts, timers, animation state, squash and stretch, scarf physics |
 | `game/Particles.kt` | Pooled particle system (dust, sparkle, ring, confetti, firework, debris, snow, rain, leaves) |
@@ -303,7 +303,6 @@ The default renderer is real-time 3D drawn by an embedded **Godot** engine. The 
   - Each first clear can drop a **theme**: a 14 % chance, guaranteed on gate and boss levels. Boss first clears can also drop a **secret legendary animal**.
 - **`Catalog.kt`** lists the 12 skins, 4 pets, 5 trails, 4 boosters, 3 upgrades, the 7-day login calendar, the spin wheel with its odds, the mission pool and the 30 trophies.
 - **`Animals.kt`** is **generated** by `tools/artforge/gen_animals_kt.py`; don't edit it by hand. It lists 68 animals with rarity, price and a `secret` flag.
-- **`Ghosts.kt`** stores your best run of each level (the 300 most recent levels) and replays it as a translucent ghost.
 - **Backup:** `res/xml/data_extraction_rules.xml` includes shared preferences and `files/save/`, so Android backup moves progress to a new phone.
 
 ---

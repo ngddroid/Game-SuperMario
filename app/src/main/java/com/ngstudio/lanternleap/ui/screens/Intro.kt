@@ -111,7 +111,7 @@ private class OnboardPage(val title: String, val text: String, val image: Int)
 fun OnboardingScreen() {
     val pages = listOf(
         OnboardPage("Meet Rufi!", "The Gloom has swallowed the Sky Lanterns of all ten realms. Help Rufi the red panda leap through every level and light them up again!", R.drawable.rufi_wave),
-        OnboardPage("Easy Controls", "Move with the arrows. Tap JUMP to jump, hold it to jump higher, and tap again in mid-air for a Tail Twirl. Tap the crosshair to fire your blaster!", R.drawable.rufi_jump_pose),
+        OnboardPage("Easy Controls", "Move with the arrows. Tap JUMP to jump, hold it to jump higher, and tap again in mid-air for a Tail Twirl. Power up with a Sprout to get your blaster, then tap the crosshair to fire!", R.drawable.rufi_jump_pose),
         OnboardPage("Collect & Customize", "Grab coins and hidden Star Gems for skins, 10 blasters, 50+ animal friends, pets and trails. Clear levels to discover 58 hidden app themes!", R.drawable.skin_wizard),
         OnboardPage("10,000 Levels", "Ten realms, 200 worlds, a boss every 50 levels, and it gets harder every 5 levels. Can you relight them all?", R.drawable.rufi_hero_pose),
     )

@@ -142,6 +142,7 @@ class GameRenderer(private val context: Context, private val controls: TouchCont
             }
             if (steps == 6) acc = 0f
             controls.showAction = false
+            controls.showFire = w.armed
         }
         GLES20.glClearColor(0.06f, 0.08f, 0.16f, 1f)
         GLES20.glClear(GLES20.GL_COLOR_BUFFER_BIT)

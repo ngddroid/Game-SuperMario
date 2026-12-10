@@ -484,24 +484,12 @@ class WorldRenderer(private val main: Atlas, private val realmAtlas: Atlas, val 
         if (p.comet > 0f) glow?.let { val c = GameWorld.RAINBOW[(time * 10f).toInt() % 6]; b.draw(it, x, y + 0.6f * p.visualScale, 2.4f, 2.4f, 0f, Col.addHex(c, 0.55f)) }
         if (p.power == Player.SPARK) glow?.let { b.draw(it, x, y + 0.6f * p.visualScale, 1.6f + sin(time * 6f) * 0.15f, 1.6f, 0f, Col.add(1f, 0.85f, 0.3f, 0.35f)) }
         if (p.growFlash > 0f) glow?.let { b.draw(it, x, y + 0.7f, 3f * p.growFlash, 3f * p.growFlash, 0f, Col.add(1f, 1f, 0.8f, p.growFlash)) }
-        // ghost of the best previous run
-        world.cfg.ghost?.let { g ->
-            val n = g.size / 3
-            if (n > 2 && world.state == GameWorld.PLAYING) {
-                val f = (world.stepCount / 2f).coerceAtMost(n - 1f)
-                val i0 = f.toInt().coerceIn(0, n - 2); val k = f - i0
-                val gx = g[i0 * 3] + (g[i0 * 3 + 3] - g[i0 * 3]) * k; val gy = g[i0 * 3 + 1] + (g[i0 * 3 + 4] - g[i0 * 3 + 1]) * k
-                val moving = kotlin.math.abs(g[i0 * 3 + 3] - g[i0 * 3]) > 0.01f
-                RufiRig.draw(b, rigAtlas, ghostLook, RufiRig.ghostPose(time, moving, g[i0 * 3 + 4] > g[i0 * 3 + 1] + 0.02f), gx, gy, if (g[i0 * 3 + 2] < 0f) -1 else 1, 1f, 1f, 1f, Col.pack(0.55f, 0.8f, 1f, 0.38f), null, time)
-            }
-        }
         if (world.pet?.kind == Pet.PET_OWL) drawGemPointer(b, x, y, time)
         val pose = RufiRig.poseFor(p, time, state, a)
         val tintC = if (p.comet > 0f) Col.rgb(Col.lerpHex(0xFFFFFF, GameWorld.RAINBOW[(time * 12f).toInt() % 6], 0.35f)) else Col.WHITE
         RufiRig.draw(b, rigAtlas, look, pose, x, y, s.facing, p.visualScale, p.squashX, p.squashY, tintC, p, time)
     }
 
-    private val ghostLook = RufiLook(look.fur, null, null, 0xAADDFF)
     private val rigAtlas: Atlas get() = if (look.fur.startsWith("an_") && animals != null) animals else main
 
     /** Owl pet perk: an arrow near Rufi pointing at the nearest Star Gem not yet collected. */

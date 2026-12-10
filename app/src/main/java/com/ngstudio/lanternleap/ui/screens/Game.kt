@@ -144,7 +144,6 @@ fun GameScreen(req: GameRequest) {
                             com.ngstudio.lanternleap.analytics.Analytics.levelEnd(r.level, req.mode, true, r.stars, rw.coins, r.timeUsed, r.deaths, r.zaps, rw.firstClear)
                             com.ngstudio.lanternleap.analytics.Analytics.syncPlayerState(Save.clearedCount(), Save.nextLevel(), Save.coins, Save.gems, Save.graphics, com.ngstudio.lanternleap.godot.Godot3D.failed, Save.skin, Save.weapon)
                             com.ngstudio.lanternleap.level.LevelCache.prefetch(r.level + 1)
-                            w?.let { gw -> val data = gw.ghostRec.copyOf(gw.ghostLen); Thread { com.ngstudio.lanternleap.data.Ghosts.saveIfBetter(r.level, r.timeUsed, data, data.size) }.start() }
                         } else {
                             com.ngstudio.lanternleap.analytics.Analytics.levelEnd(r.level, req.mode, false, 0, r.coins, r.timeUsed, r.deaths, r.zaps, false)
                         } }
@@ -170,6 +169,11 @@ fun GameScreen(req: GameRequest) {
                         GameWorld.EVT_TIME_WARN -> { AudioBus.tempoBoost?.invoke(true); banner = "Hurry up!" }
                         GameWorld.EVT_CHECKPOINT -> banner = "Checkpoint!"
                         GameWorld.EVT_GEM -> banner = "Star Gem!"
+                        GameWorld.EVT_BLASTER -> {
+                            banner = "Blaster ready!"
+                            // first runs: now point out the FIRE button that just appeared
+                            if (Save.stat("zaps") < 3 && !Save.oneThumb) Toast.show("Tap the crosshair button to fire your blaster!", R.drawable.ic_bolt)
+                        }
                         GameWorld.EVT_COMBO -> banner = "Combo x${world()?.combo ?: 3}!"
                     }
                 }
@@ -180,16 +184,14 @@ fun GameScreen(req: GameRequest) {
     // generate the level off the main thread, then start it
     LaunchedEffect(req) {
         com.ngstudio.lanternleap.analytics.Analytics.levelStart(req.level, req.mode, LevelInfo(req.level).world, Save.graphics)
-        var ghost: FloatArray? = null
         val t0 = System.nanoTime()
         val lvl = withContext(Dispatchers.Default) {
-            if (req.mode == Mode.CAMPAIGN) ghost = com.ngstudio.lanternleap.data.Ghosts.load(req.level)?.data
             if (req.mode == Mode.CAMPAIGN) com.ngstudio.lanternleap.level.LevelCache.get(req.level) else LevelGenerator.generateFree(req.level, req.salt)
         }
         level = lvl
         if (BuildConfig.DEBUG_TOOLS) android.util.Log.i("LanternPerf", "level ${req.level} generated in ${(System.nanoTime() - t0) / 1_000_000} ms, attempts=${lvl.generationAttempts}")
         if (isCampaign) Save.lastLevelPlayed = req.level
-        val cfg = Save.runConfig(req.level, req.mode, req.boosters, req.endlessStage, req.carryScore, req.carryHearts, req.helping, ghost, req.trySkin)
+        val cfg = Save.runConfig(req.level, req.mode, req.boosters, req.endlessStage, req.carryScore, req.carryHearts, req.helping, req.trySkin)
         // the 3D engine boots behind the menus; if a level opens before it's up, wait for it (then fall back)
         if (want3D && !com.ngstudio.lanternleap.godot.Godot3D.ready) {
             val tw = System.currentTimeMillis()
@@ -211,8 +213,8 @@ fun GameScreen(req: GameRequest) {
     LaunchedEffect(ready) {
         if (ready) {
             delay(1700); intro = false
-            // first runs: point out the new FIRE button until the player has zapped a few foes
-            if (Save.stat("zaps") < 3 && req.mode != Mode.ENDLESS && !Save.oneThumb) { delay(600); Toast.show("Tap the crosshair button to fire your blaster!", R.drawable.ic_bolt) }
+            // first runs: the blaster is not in hand yet, it comes with the Sprout power-up
+            if (Save.stat("zaps") < 3 && req.mode != Mode.ENDLESS && !Save.oneThumb) { delay(600); Toast.show("Grab a Sprout from a crate to power up and get your blaster!", R.drawable.ic_bolt) }
         }
     }
     LaunchedEffect(banner) { if (banner != null) { delay(1400); banner = null } }
@@ -261,7 +263,7 @@ fun GameScreen(req: GameRequest) {
             Box(Modifier.fillMaxSize()
                 .onSizeChanged { sz -> controls.layout(sz.width, sz.height) }
                 .pointerInteropFilter { e -> controls.onTouch(e); held = controls.heldMask(); true })
-            if (!intro && !photo) com.ngstudio.lanternleap.ui.components.ControlsOverlay(controls, held, hud?.power ?: 0, hud?.weapon ?: 0, hud?.glow ?: 10f, noGlow = hud?.noGlow ?: false)
+            if (!intro && !photo) com.ngstudio.lanternleap.ui.components.ControlsOverlay(controls, held, hud?.power ?: 0, hud?.weapon ?: 0, hud?.glow ?: 10f, noGlow = hud?.noGlow ?: false, armed = hud?.armed ?: false)
         }
         // HUD
         hud?.let { h -> if (!intro && !photo) Hud(h, req, fps) { setPaused(true) } }
@@ -338,7 +340,7 @@ private fun Hud(h: HudState, req: GameRequest, fps: Int, onPause: () -> Unit) {
         if (h.combo >= 2) GameText("x${h.combo}", 26.sp, Color(0xFFFFB84A), modifier = Modifier.align(Alignment.CenterStart).padding(start = 8.dp))
         // Glow meter for zappers that cost pips (the free Spark Lantern never needs it)
         val wd = com.ngstudio.lanternleap.data.Weapons.byKind(h.weapon)
-        if (wd.pips > 0) GlowMeter(h.glow, Color(wd.color), h.noGlow, wd.pips, Modifier.align(Alignment.TopStart).padding(top = 42.dp))
+        if (h.armed && wd.pips > 0) GlowMeter(h.glow, Color(wd.color), h.noGlow, wd.pips, Modifier.align(Alignment.TopStart).padding(top = 42.dp))
     }
 }
 
@@ -587,6 +589,7 @@ private fun BossCard(name: String) {
 
 private val PAUSE_TIPS = listOf(
     "tap JUMP in mid-air for a Tail Twirl!",
+    "grab a Sprout to get your blaster: a hit shrinks you and drops it.",
     "hold the crosshair button to keep firing your blaster.",
     "boss stages give 2 Power Cores: use them to take a blaster to Lv5.",
     "every 10th stage gives a Power Core too.",

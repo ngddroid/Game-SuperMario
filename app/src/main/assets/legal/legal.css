@@ -349,6 +349,73 @@ a:visited { color: var(--link-visited); }
   box-shadow: 0 4px 0 var(--wood), 0 10px 22px rgba(58, 36, 18, 0.22);
 }
 
+/* ---------- Studio / company (Who we are, In short, contact) ---------- */
+
+.byline {
+  display: block;
+  margin-top: 6px;
+  font-size: 13px;
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  opacity: 0.9;
+}
+
+.inshort { border-left-color: var(--meadow); }
+
+.checks { list-style: none; padding-left: 0; }
+.checks li { position: relative; padding-left: 30px; margin-bottom: 0.55em; }
+.checks li::before {
+  content: "\2713";
+  position: absolute;
+  left: 0;
+  top: 0.05em;
+  width: 21px;
+  height: 21px;
+  border-radius: 50%;
+  background: var(--meadow);
+  color: #FFFFFF;
+  font-size: 13px;
+  font-weight: 700;
+  line-height: 21px;
+  text-align: center;
+}
+
+.studio { border-left-color: var(--sky-pill); }
+
+.studio-row, .contact-head {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  margin: 0 0 12px;
+}
+
+.studio-logo {
+  flex: 0 0 auto;
+  width: 72px;
+  height: 72px;
+  border-radius: 18px;
+  border: 2.5px solid var(--wood);
+  box-shadow: 0 3px 0 var(--wood);
+}
+.contact-head .studio-logo { width: 56px; height: 56px; border-radius: 14px; }
+
+.studio-tag, .contact-head span {
+  margin: 0;
+  font-size: 13px;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--ink-soft);
+  line-height: 1.5;
+}
+.studio-tag strong, .contact-head strong { font-size: 19px; letter-spacing: 0.02em; color: var(--amber-deep); }
+
+.company { margin: 10px auto 0; max-width: 520px; font-size: 14px; color: var(--ink-soft); line-height: 1.5; }
+
+@media (prefers-color-scheme: dark) {
+  .studio-tag strong, .contact-head strong { color: var(--gold); }
+}
+
 /* ---------- Website home (index.html) ---------- */
 
 .home { text-align: center; }

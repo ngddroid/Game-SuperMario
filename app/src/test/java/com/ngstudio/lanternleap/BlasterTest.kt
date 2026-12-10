@@ -6,14 +6,18 @@ import com.ngstudio.lanternleap.game.GameWorld
 import com.ngstudio.lanternleap.game.HudState
 import com.ngstudio.lanternleap.game.RunConfig
 import com.ngstudio.lanternleap.game.RunResult
+import com.ngstudio.lanternleap.game.Player
+import com.ngstudio.lanternleap.level.Item
 import com.ngstudio.lanternleap.level.LevelGenerator
 import com.ngstudio.lanternleap.physics.In
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-/** Blasters must keep firing: after hundreds of shots, after losing a life, for every blaster and level. */
+/** Blasters must keep firing (while powered up): after hundreds of shots, after losing a life, for every blaster and level. */
 class BlasterTest {
-    private fun world(n: Int, kind: Int, lvl: Int) = GameWorld(LevelGenerator.generate(n), RunConfig(n, weapon = kind, weaponLevel = lvl), object : GameListener {
+    private fun world(n: Int, kind: Int, lvl: Int, big: Boolean = true) = GameWorld(LevelGenerator.generate(n), RunConfig(n, weapon = kind, weaponLevel = lvl, startBig = big), object : GameListener {
         override fun onHud(h: HudState) {}
         override fun onComplete(r: RunResult) {}
         override fun onDeath(deaths: Int, gameOver: Boolean) {}
@@ -39,8 +43,33 @@ class BlasterTest {
             w.killPlayer()
             repeat(180) { w.step(0) }                     // dying animation + respawn
             assertTrue("${d.name}: still dying after respawn time", w.state == GameWorld.PLAYING)
+            w.collectItem(Item.SPROUT, w.player.sim.x, w.player.sim.y)   // a fresh life starts small: power up again
             val again = holdFire(w, 300)
             assertTrue("${d.name} Lv$lvl stopped firing after losing a life ($again shots)", again >= (Weapons.rateAt(d, lvl) * 5f * 0.6f).toInt().coerceAtLeast(2))
+        }
+    }
+
+    @Test
+    fun blasterComesWithTheSproutAndGoesWithAHit() {
+        val w = world(5, Weapons.POP, 1, big = false)
+        assertFalse("small Rufi must start without a blaster", w.armed)
+        assertEquals("small Rufi fired", 0, holdFire(w, 120))
+        w.collectItem(Item.SPROUT, w.player.sim.x, w.player.sim.y)
+        assertTrue("the Sprout must hand over the blaster", w.armed)
+        assertTrue("powered-up Rufi could not fire", holdFire(w, 120) > 0)
+        repeat(120) { w.step(0) }                         // let the shots and the fire pose settle
+        w.player.invuln = 0f
+        w.hurtPlayer(w.player.sim.x + 1f)
+        assertEquals(Player.SMALL, w.player.power)
+        assertFalse("a hit must take the blaster away", w.armed)
+        assertEquals("Rufi fired after shrinking", 0, holdFire(w, 120))
+    }
+
+    @Test
+    fun everyStageOffersASprout() {
+        for (n in (1..60) + listOf(100, 151, 351, 1000, 2500, 5000, 9999, 10_000)) {
+            val l = LevelGenerator.generate(n)
+            assertTrue("level $n has no Sprout crate, so no way to get the blaster", l.crateItem.values.any { it == Item.SPROUT })
         }
     }
 

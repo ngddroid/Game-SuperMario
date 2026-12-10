@@ -198,7 +198,8 @@ object GameSession {
         s[H_DARK] = rad; s[H_LIGHTX] = px; s[H_LIGHTY] = py + 0.6f
         s[H_COMET] = p.comet; s[H_BONUS] = if (w.inBonus) 1f else 0f; s[H_BOSSDEF] = if (w.bossDefeated) 1f else 0f; s[H_WIND] = w.wind
         s[H_LANDY] = if (w.landingY.isNaN()) -999f else w.landingY
-        s[H_WEAPON] = w.cfg.weapon.toFloat(); s[H_FIREANIM] = w.fireAnim; s[H_GLOW] = w.glow; s[H_AIM] = w.aim
+        s[H_WEAPON] = if (w.armed) w.cfg.weapon.toFloat() else -1f  // -1: no blaster in the paw (small Rufi)
+        s[H_FIREANIM] = w.fireAnim; s[H_GLOW] = w.glow; s[H_AIM] = w.aim
         s[H_PAUSED] = if (paused) 1f else 0f; s[H_ASPECT] = aspect; s[H_FLOOR] = w.floorRef; s[H_REDUCE] = if (w.cfg.reduceMotion) 1f else 0f
         val b = w.boss
         if (b != null && b.started && bossStartT < 0f) bossStartT = time
@@ -226,17 +227,8 @@ object GameSession {
         o = PET
         val pet = w.pet
         if (pet != null) { s[o] = pet.kind.toFloat(); s[o + 1] = pet.x; s[o + 2] = pet.y; s[o + 3] = pet.facing.toFloat(); s[o + 4] = pet.t } else { s[o] = 0f }
-        // ghost of the best run
-        o = GHOST; s[o] = 0f
-        w.cfg.ghost?.let { g ->
-            val n = g.size / 3
-            if (n > 2 && w.state == GameWorld.PLAYING) {
-                val f = (w.stepCount / 2f).coerceAtMost(n - 1f)
-                val i0 = f.toInt().coerceIn(0, n - 2); val k = f - i0
-                s[o] = 1f; s[o + 1] = g[i0 * 3] + (g[i0 * 3 + 3] - g[i0 * 3]) * k; s[o + 2] = g[i0 * 3 + 1] + (g[i0 * 3 + 4] - g[i0 * 3 + 1]) * k
-                s[o + 3] = if (g[i0 * 3 + 2] < 0f) -1f else 1f; s[o + 4] = if (abs(g[i0 * 3 + 3] - g[i0 * 3]) > 0.01f) 1f else 0f; s[o + 5] = if (g[i0 * 3 + 4] > g[i0 * 3 + 1] + 0.02f) 1f else 0f
-            }
-        }
+        // the ghost runner was removed: its slot stays empty so the 3D layer never shows it
+        s[GHOST] = 0f
 
         // entities near the view
         val rangeX = w.viewW * zoom * 0.5f + 5f; val rangeY = w.viewH * zoom * 0.5f + 5f

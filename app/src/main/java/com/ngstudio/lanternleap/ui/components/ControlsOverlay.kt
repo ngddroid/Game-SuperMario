@@ -30,7 +30,7 @@ import com.ngstudio.lanternleap.render.TouchControls
  * crisp at any button size; positions come from [TouchControls.layout] (pixels, origin top-left).
  */
 @Composable
-fun ControlsOverlay(controls: TouchControls, held: Int, power: Int, weapon: Int = 0, glow: Float = 10f, cool: Float = 0f, noGlow: Boolean = false) {
+fun ControlsOverlay(controls: TouchControls, held: Int, power: Int, weapon: Int = 0, glow: Float = 10f, cool: Float = 0f, noGlow: Boolean = false, armed: Boolean = true) {
     val p = controls.prefs
     if (p.oneThumb) return
     val wd = Weapons.byKind(weapon)
@@ -50,6 +50,8 @@ fun ControlsOverlay(controls: TouchControls, held: Int, power: Int, weapon: Int 
         // FIRE: the zapper's colour (or golden Spark overcharge), plus a ring that shows the Glow meter (pulses red/amber when too low to fire)
         val wc = if (spark) Color(0xFFFFC23A) else Color(wd.color)
         val warnCol = lerp(Color(0xFFFFA826), Color(0xFFFF384C), if (noGlow) 1f else lowPulse)
+        // no FIRE button until a Sprout hands Rufi the blaster
+        if (!armed) return@Canvas
         val rf = controls.rFire
         if (lowGlow && rf[2] > 0f) {
             drawCircle(warnCol.copy(alpha = (0.18f + 0.24f * lowPulse) * a.coerceAtLeast(0.5f)), rf[2] * (1.16f + 0.10f * lowPulse), Offset(rf[0], rf[1]))
